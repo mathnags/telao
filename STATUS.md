@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção (lote 1 concluído). O MVP roda localmente no Windows.
+**Fase atual:** 4 — Construção (lotes 1 e 2 concluídos). O `.exe` portátil está pronto para enviar aos amigos.
 **Atualizado em:** 2026-11-27
 
 ## Feito
@@ -9,10 +9,11 @@
 - MVP (T1): escolha de tela ou janela com miniatura, transmitir e parar, código de 10 caracteres, assistir por código, contador de quem assiste, som opcional e TURN opcional via `.env`.
 - Testes (T2): `npm test` passou 10/10 (código da sala, `Broadcaster`, ICE). O smoke e2e com PeerJS real passou e chegou a 1080p a ~56 fps em ~20 s.
 - Revisão: aprovado com ressalvas (`docs/revisoes/2026-11-27-lote1-mvp.md`). Os 4 itens importantes foram corrigidos.
+- Lote 2 (T3): `npm run dist` gera `dist/Telao-0.1.0-portable.exe` (~110 MB, sem instalação), conferido rodando. No `.exe`, o TURN opcional vai em `telao.env` ao lado do arquivo. Revisão: aprovado (`docs/revisoes/2026-11-27-lote2-exe.md`).
 
 ## Próximos passos
-- T3: gerar um `.exe` portátil (electron-builder) para enviar aos amigos, aplicando as sugestões de empacotamento da revisão.
-- Testar com um amigo de verdade, em outra rede. Se não conectar, configurar um TURN grátis no `.env`.
+- Mandar o `.exe` a um amigo (por Google Drive ou WeTransfer, porque passa do limite grátis do Discord) e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
+- O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
 - Nenhum bloqueio.

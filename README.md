@@ -17,8 +17,16 @@ npm start
 
 **Upload:** cada amigo consome até ~8 Mbps do seu upload.
 
+## Mandar para os amigos (.exe)
+```powershell
+npm run dist
+```
+Gera `dist/Telao-0.1.0-portable.exe` (~110 MB). Não precisa instalar: o amigo dá dois cliques no arquivo. Como passa do limite de upload grátis do Discord, mande por Google Drive ou WeTransfer.
+
+O `.exe` não é assinado, então o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações** → **Executar assim mesmo**.
+
 ## Se alguém não conectar
-Copie `.env.example` para `.env` e preencha um TURN gratuito.
+Copie `.env.example` para `.env` e preencha um TURN gratuito. No `.exe`, o arquivo se chama `telao.env` e fica na mesma pasta do `.exe`.
 
 ## Testes
 ```powershell

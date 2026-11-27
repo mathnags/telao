@@ -4,5 +4,5 @@
 |---|---|---|---|---|---|---|
 | T1 | App Electron: seletor de tela/janela, transmitir/parar, assistir por código, som opcional | COO | H1–H6 | — | — | feito |
 | T2 | Testes da lógica (`node:test`) + smoke e2e | COO | H2, H3 | T1 | — | feito |
-| T3 | Instalador/portátil `.exe` (electron-builder) para enviar aos amigos | eng-devops | — | T1 | sim | a fazer |
+| T3 | Instalador/portátil `.exe` (electron-builder) para enviar aos amigos | COO | — | T1 | sim | feito (`npm run dist`) |
 | T4 | (Opcional) Visualizador por link no navegador | eng-frontend | — | T1 | sim | a fazer — exige autorização para publicar |

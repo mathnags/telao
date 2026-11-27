@@ -19,3 +19,4 @@ Electron (JavaScript puro, sem build), PeerJS (sinalização pública) e WebRTC.
 - Rodar: `npm start`
 - Testes unitários: `npm test`
 - Smoke e2e (precisa de internet): `npm run smoke`
+- Gerar `.exe` portátil: `npm run dist` → `dist/` (ignorado pelo git)

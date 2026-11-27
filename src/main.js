@@ -2,13 +2,17 @@ const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, dialog } = require('electron');
 const { buildIceServers } = require('./ice');
 
-// .env next to the app (dev: project root; packaged: next to the .exe). Optional.
-for (const dir of [process.cwd(), path.dirname(process.execPath)]) {
+// .env next to the app (dev: project root; portable .exe: its folder, not the temp unpack dir). Optional.
+// Packaged: own file name, since the .exe often sits in Downloads next to unrelated .env files.
+const envFiles = app.isPackaged
+  ? [process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(process.execPath)].filter(Boolean).map((d) => path.join(d, 'telao.env'))
+  : [path.join(process.cwd(), '.env')];
+for (const file of envFiles) {
   try {
-    process.loadEnvFile(path.join(dir, '.env'));
+    process.loadEnvFile(file);
     break;
-  } catch {
-    // no .env here: STUN-only is the default
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn(`could not read ${file}:`, err.message); // missing file = STUN-only default
   }
 }
 

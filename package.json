@@ -7,13 +7,24 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "smoke": "electron scripts/smoke.js"
+    "smoke": "electron scripts/smoke.js",
+    "dist": "electron-builder --win portable"
   },
   "license": "UNLICENSED",
+  "author": "Telão",
+  "build": {
+    "appId": "local.telao",
+    "productName": "Telao",
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": "portable", "signAndEditExecutable": false },
+    "portable": { "artifactName": "Telao-${version}-portable.exe" },
+    "directories": { "output": "dist" }
+  },
   "dependencies": {
     "peerjs": "^1.5.5"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   }
 }
