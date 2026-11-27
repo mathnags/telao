@@ -1,6 +1,6 @@
 {
   "name": "telao",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Share your screen with friends over WebRTC, low latency, no chat/voice.",
   "main": "src/main.js",
   "private": true,
@@ -15,10 +15,20 @@
   "build": {
     "appId": "local.telao",
     "productName": "Telao",
-    "files": ["src/**/*", "package.json"],
-    "win": { "target": "portable", "signAndEditExecutable": false },
-    "portable": { "artifactName": "Telao-${version}-portable.exe" },
-    "directories": { "output": "dist" }
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Telao-${version}-portable.exe"
+    },
+    "directories": {
+      "output": "dist"
+    }
   },
   "dependencies": {
     "peerjs": "^1.5.5"
