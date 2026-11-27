@@ -14,10 +14,12 @@
 - Lote 4 (bug do som): "Could not start audio source" acontecia porque o headset MCHOSE V9 PRO está em 7.1 (8 canais) e a captura de som do Windows no Chromium só aceita Estéreo (`0x88890008`). Agora a transmissão segue só com vídeo e avisa como corrigir. Revisão: aprovado (`docs/revisoes/2026-11-27-lote4-audio.md`).
 - Lote 5: o som do PC agora funciona com o headset em 7.1. O app pede `restrictOwnAudio`, e o Chromium passa a usar o process loopback do Windows, que não depende do formato do dispositivo. Pico medido de 0,19 RMS com som tocando, e quem assiste recebe a faixa de áudio. Revisão: aprovado (`docs/revisoes/2026-11-27-lote5-audio-71.md`).
 
+- Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`.
+
 ## Próximos passos
-- Mandar o `.exe` a um amigo (por Google Drive ou WeTransfer, porque passa do limite grátis do Discord) e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
+- Mandar o link de releases/latest a um amigo e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
 - O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
 - Opcional: autorizar publicar um visualizador por link (T4), só se quiser que os amigos assistam sem instalar.
-- Não houve push nem publicação, e o repositório não tem remoto.
+- Cada versão nova (tag + `git push --follow-tags`) continua exigindo autorização do fundador.
