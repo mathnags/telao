@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://0.peerjs.com wss://0.peerjs.com"
+    />
+    <title>Telão</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="home" class="view">
+      <h1>Telão</h1>
+      <p class="muted">Mostre sua tela para os amigos. A conversa continua no Discord.</p>
+      <div class="cards">
+        <section class="card">
+          <h2>Transmitir</h2>
+          <p class="muted">Escolha uma tela ou janela e mande o código para a galera.</p>
+          <button id="go-host" class="primary">Escolher o que mostrar</button>
+        </section>
+        <section class="card">
+          <h2>Assistir</h2>
+          <form id="join-form">
+            <label for="code">Código da transmissão</label>
+            <input id="code" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
+            <button class="primary" type="submit">Assistir</button>
+          </form>
+        </section>
+      </div>
+      <p id="home-error" class="error" role="alert"></p>
+    </main>
+
+    <main id="picker" class="view" hidden>
+      <header class="bar">
+        <button id="picker-back">Voltar</button>
+        <h2>O que você quer mostrar?</h2>
+        <button id="picker-refresh">Atualizar lista</button>
+      </header>
+      <label class="check"><input type="checkbox" id="with-audio" /> Incluir o som do PC</label>
+      <p class="muted small">
+        O som inclui tudo o que toca no PC, até as vozes do Discord. Se seus amigos se ouvirem em eco, desligue.
+        No VALORANT, use o modo "Janela em tela cheia" ou compartilhe a tela inteira; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
+      </p>
+      <div id="sources" class="grid"></div>
+      <p id="picker-error" class="error" role="alert"></p>
+    </main>
+
+    <main id="live" class="view" hidden>
+      <header class="bar">
+        <span class="dot" aria-hidden="true"></span>
+        <h2>Ao vivo</h2>
+        <button id="stop" class="danger">Parar transmissão</button>
+      </header>
+      <div class="share">
+        <span class="muted">Código para os amigos</span>
+        <output id="room-code" class="code"></output>
+        <button id="copy">Copiar</button>
+      </div>
+      <p id="viewers" class="muted" aria-live="polite">Esperando alguém entrar…</p>
+      <video id="preview" muted autoplay playsinline></video>
+      <p id="live-error" class="error" role="alert"></p>
+    </main>
+
+    <main id="watch" class="view" hidden>
+      <header class="bar">
+        <button id="leave">Sair</button>
+        <h2 id="watch-status">Conectando…</h2>
+        <button id="fullscreen">Tela cheia</button>
+      </header>
+      <video id="remote" autoplay playsinline></video>
+    </main>
+
+    <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>
+    <script src="shared.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

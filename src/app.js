@@ -1,0 +1,157 @@
+/* global Peer, Telao */
+const $ = (id) => document.getElementById(id);
+const views = ['home', 'picker', 'live', 'watch'];
+const show = (name) => views.forEach((v) => ($(v).hidden = v !== name));
+const pretty = (code) => code.match(/.{1,4}/g).join('-');
+
+let broadcaster = null;
+let viewerPeer = null;
+
+async function newPeer(id) {
+  const config = { iceServers: await window.desktop.iceServers() };
+  return id ? new Peer(id, { config }) : new Peer({ config });
+}
+
+// ---------- host ----------
+async function openPicker() {
+  $('home-error').textContent = '';
+  $('picker-error').textContent = '';
+  show('picker');
+  const grid = $('sources');
+  grid.replaceChildren();
+  try {
+    const list = await window.desktop.listSources();
+    for (const s of list) {
+      const btn = document.createElement('button');
+      btn.className = 'source';
+      if (s.screen) btn.dataset.screen = '';
+      const img = document.createElement('img');
+      img.src = s.thumb;
+      img.alt = '';
+      const label = document.createElement('span');
+      label.textContent = s.screen ? `Tela inteira — ${s.name}` : s.name;
+      btn.append(img, label);
+      btn.addEventListener('click', () => startBroadcast(s.id));
+      grid.append(btn);
+    }
+  } catch (err) {
+    $('picker-error').textContent = `Não consegui listar as telas: ${err.message}`;
+  }
+}
+
+let starting = false;
+
+async function startBroadcast(sourceId) {
+  if (starting || broadcaster) return; // double-click would orphan a capture
+  starting = true;
+  const audio = $('with-audio').checked;
+  let stream;
+  let peer;
+  const code = Telao.createRoomCode();
+  try {
+    await window.desktop.chooseSource(sourceId, audio);
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio });
+    peer = await newPeer(Telao.peerIdFor(code));
+  } catch (err) {
+    stream?.getTracks().forEach((t) => t.stop());
+    $('picker-error').textContent = `Não consegui começar a transmissão: ${err.message}`;
+    return;
+  } finally {
+    starting = false;
+  }
+  const [video] = stream.getVideoTracks();
+  video.contentHint = 'motion'; // games: keep frame rate, drop resolution under pressure
+
+  // PeerJS doesn't reconnect by itself; keep the same code so new friends can still join.
+  peer.on('disconnected', () => !peer.destroyed && peer.reconnect());
+  broadcaster = new Telao.Broadcaster(peer, stream, {
+    onViewers: (n) => ($('viewers').textContent = n ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}` : 'Esperando alguém entrar…'),
+    onCall: tuneSender,
+  });
+  peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
+  video.addEventListener('ended', stopBroadcast); // shared window closed
+
+  $('room-code').textContent = pretty(code);
+  $('preview').srcObject = stream;
+  $('live-error').textContent = '';
+  show('live');
+}
+
+function tuneSender(call) {
+  const pc = call.peerConnection;
+  pc.addEventListener('connectionstatechange', async () => {
+    if (pc.connectionState !== 'connected') return;
+    for (const sender of pc.getSenders()) {
+      if (sender.track?.kind !== 'video') continue;
+      const params = sender.getParameters();
+      if (!params.encodings?.length) continue;
+      params.encodings[0].maxBitrate = 8_000_000; // ~8 Mbps per friend; mesh, so upload = 8 × friends
+      // No degradationPreference: 'maintain-framerate' pinned viewers at 480x270 in the smoke test.
+      await sender.setParameters(params).catch((err) => console.warn('maxBitrate not applied', err));
+    }
+  });
+}
+
+function stopBroadcast() {
+  broadcaster?.stop();
+  broadcaster = null;
+  $('preview').srcObject = null;
+  show('home');
+}
+
+// ---------- viewer ----------
+async function watch(event) {
+  event.preventDefault();
+  const code = Telao.normalizeRoomCode($('code').value);
+  if (!code) {
+    $('home-error').textContent = `O código tem ${Telao.CODE_LEN} letras e números. Confira e tente de novo.`;
+    return;
+  }
+  $('home-error').textContent = '';
+  $('watch-status').textContent = 'Conectando…';
+  show('watch');
+
+  const attempt = Symbol('watch');
+  viewerPeer = attempt; // lets leave() during the await cancel this attempt
+  let peer;
+  try {
+    peer = await newPeer();
+  } catch (err) {
+    if (viewerPeer === attempt) $('watch-status').textContent = `Não consegui conectar: ${err.message}`;
+    return;
+  }
+  if (viewerPeer !== attempt) return peer.destroy();
+  viewerPeer = peer;
+  peer.on('open', () => {
+    const conn = peer.connect(Telao.peerIdFor(code));
+    conn.on('close', () => peer === viewerPeer && ($('watch-status').textContent = 'A transmissão terminou.'));
+  });
+  peer.on('call', (call) => {
+    call.answer(); // receive-only
+    call.on('stream', (stream) => {
+      for (const r of call.peerConnection.getReceivers()) {
+        if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; // lowest latency the browser allows
+      }
+      $('remote').srcObject = stream;
+      $('watch-status').textContent = 'Assistindo';
+    });
+  });
+  peer.on('error', (err) => ($('watch-status').textContent = Telao.errorMessage(err.type)));
+}
+
+function leave() {
+  if (viewerPeer instanceof Peer) viewerPeer.destroy();
+  viewerPeer = null;
+  $('remote').srcObject = null;
+  show('home');
+}
+
+// ---------- wiring ----------
+$('go-host').addEventListener('click', openPicker);
+$('picker-refresh').addEventListener('click', openPicker);
+$('picker-back').addEventListener('click', () => show('home'));
+$('stop').addEventListener('click', stopBroadcast);
+$('copy').addEventListener('click', () => navigator.clipboard.writeText($('room-code').textContent));
+$('join-form').addEventListener('submit', watch);
+$('leave').addEventListener('click', leave);
+$('fullscreen').addEventListener('click', () => $('remote').requestFullscreen());

@@ -1,0 +1,19 @@
+{
+  "name": "telao",
+  "version": "0.1.0",
+  "description": "Share your screen with friends over WebRTC, low latency, no chat/voice.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "smoke": "electron scripts/smoke.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
