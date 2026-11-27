@@ -2,7 +2,12 @@
 
 Compartilhe sua tela com os amigos com pouco atraso (WebRTC). Não tem chat nem voz, porque a conversa fica no Discord.
 
-## Rodar (Windows)
+## Baixar
+Baixe o `.exe` mais recente em **https://github.com/mathnags/telao/releases/latest** (arquivo `Telao-X.Y.Z-portable.exe`, ~110 MB). Não precisa instalar: é só dar dois cliques.
+
+O `.exe` não é assinado, então o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações** → **Executar assim mesmo**.
+
+## Rodar a partir do código (Windows)
 ```powershell
 npm install
 npm start
@@ -21,13 +26,20 @@ Ele só funciona se a saída padrão do Windows estiver em **Estéreo**. Headset
 
 **Upload:** cada amigo consome até ~8 Mbps do seu upload.
 
-## Mandar para os amigos (.exe)
+## Gerar o .exe localmente
 ```powershell
 npm run dist
 ```
-Gera `dist/Telao-0.1.0-portable.exe` (~110 MB). Não precisa instalar: o amigo dá dois cliques no arquivo. Como passa do limite de upload grátis do Discord, mande por Google Drive ou WeTransfer.
+Gera `dist/Telao-<versão>-portable.exe`.
 
-O `.exe` não é assinado, então o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações** → **Executar assim mesmo**.
+## Como lançar uma versão nova
+Quando chega uma tag `vX.Y.Z`, o GitHub Actions (`.github/workflows/release.yml`) roda os testes, gera o `.exe` e publica a release. A tag precisa bater com a `version` do `package.json`; se divergir, o CI falha.
+1. Suba a `version` no `package.json` (ex.: `0.2.0`) e rode `npm install` para atualizar o `package-lock.json`.
+2. Faça o commit: `git commit -am "chore: release v0.2.0"`.
+3. Crie a tag: `git tag v0.2.0`.
+4. Envie com as tags: `git push --follow-tags`.
+
+Em poucos minutos o link de **Baixar** passa a entregar a versão nova.
 
 ## Se alguém não conectar
 Copie `.env.example` para `.env` e preencha um TURN gratuito. No `.exe`, o arquivo se chama `telao.env` e fica na mesma pasta do `.exe`.

@@ -13,11 +13,13 @@
 - Lote 3 (T5): tela cheia para quem assiste. A caixa "Assistir em tela cheia" fica lembrada; botão, tecla F e clique duplo alternam; a tela cheia sai sozinha quando a transmissão acaba. Conferido no smoke e2e. Revisão: aprovado (`docs/revisoes/2026-11-27-lote3-tela-cheia.md`).
 - Lote 4 (bug do som): "Could not start audio source" acontecia porque o headset MCHOSE V9 PRO está em 7.1 (8 canais) e a captura de som do Windows no Chromium só aceita Estéreo (`0x88890008`). Agora a transmissão segue só com vídeo e avisa como corrigir. Revisão: aprovado (`docs/revisoes/2026-11-27-lote4-audio.md`).
 
+- Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`.
+
 ## Próximos passos
-- Mandar o `.exe` a um amigo (por Google Drive ou WeTransfer, porque passa do limite grátis do Discord) e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
+- Mandar o link de releases/latest a um amigo e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
 - O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
 - Para transmitir com som: mudar o headset MCHOSE V9 PRO para Estéreo (passo a passo no README) ou usar a saída EDIFIER como padrão. É uma configuração do seu Windows; o app não altera isso.
 - Opcional: autorizar publicar um visualizador por link (T4), só se quiser que os amigos assistam sem instalar.
-- Não houve push nem publicação, e o repositório não tem remoto.
+- Cada versão nova (tag + `git push --follow-tags`) continua exigindo autorização do fundador.
