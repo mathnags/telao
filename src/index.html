@@ -37,7 +37,7 @@
     <main id="picker" class="view" hidden>
       <header class="bar">
         <button id="picker-back">Voltar</button>
-        <h2>O que você quer mostrar?</h2>
+        <h2 id="picker-title">O que você quer mostrar?</h2>
         <button id="picker-refresh">Atualizar lista</button>
       </header>
       <div class="options">
@@ -64,6 +64,7 @@
       <header class="bar">
         <span class="dot" aria-hidden="true"></span>
         <h2>Ao vivo</h2>
+        <button id="switch-source">Trocar o que mostrar</button>
         <button id="stop" class="danger">Parar transmissão</button>
       </header>
       <div class="share">
@@ -84,13 +85,17 @@
       <header class="bar">
         <button id="leave">Sair</button>
         <h2 id="watch-status">Conectando…</h2>
+        <button id="audience-toggle" aria-expanded="true" aria-controls="audience-panel">Quem assiste (0)</button>
         <button id="mute" aria-pressed="false">Mudo</button>
         <label class="volume">
           <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
         </label>
         <button id="fullscreen" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo">Tela cheia (F)</button>
       </header>
-      <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
+      <div class="stage" id="stage">
+        <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
+        <ul id="audience-panel" class="audience-panel" aria-label="Quem está assistindo"></ul>
+      </div>
       <p class="muted small">Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc.</p>
     </main>
 

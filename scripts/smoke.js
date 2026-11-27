@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: 'char', keyCode: 'f' });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F' });
     };
-    const isFs = "document.fullscreenElement?.id === 'remote'";
+    const isFs = "document.fullscreenElement?.id === 'stage'";
     await js(host, "document.querySelectorAll('main').forEach((m) => (m.hidden = m.id !== 'watch'))");
     host.focus();
     pressF(host);
@@ -73,14 +73,19 @@ app.whenReady().then(async () => {
     await js(host, "document.querySelectorAll('main').forEach((m) => (m.hidden = m.id !== 'home'))");
     console.log('fullscreen: F toggles on and off in the main window');
 
+    const defaultQuality = await js(host, "document.getElementById('quality').value");
+    if (defaultQuality !== 'auto') throw new Error('default quality should be auto, got ' + defaultQuality);
+
     // ---- phase 1: whole screen, whole-PC audio (regression: 7.1 headsets used to fail), 720p30 ----
-    const code = await startHost(host, { audio: 'system', quality: '720p30', selector: '.source[data-screen]' });
+    // SMOKE_QUALITY=auto (with SMOKE_STATS=1) checks how the auto mode ramps up instead of the 720p30 cap.
+    const q1 = process.env.SMOKE_QUALITY || '720p30';
+    const code = await startHost(host, { audio: 'system', quality: q1, selector: '.source[data-screen]' });
     const audio = await hostAudio(host);
     requireAudio('system audio', audio);
     const captured = await js(host, "(s => `${s.width}x${s.height}@${Math.round(s.frameRate)}`)(document.getElementById('preview').srcObject.getVideoTracks()[0].getSettings())");
     const [cw, ch, cf] = captured.split(/[x@]/).map(Number);
-    if (cw > 1280 || ch > 720 || cf > 30) throw new Error(`720p30 preset not applied, host captures ${captured}`);
-    console.log('room code:', code, '| audio:', audio, '| 720p30 capture:', captured);
+    if (q1 === '720p30' && (cw > 1280 || ch > 720 || cf > 30)) throw new Error(`720p30 preset not applied, host captures ${captured}`);
+    console.log('room code:', code, '| audio:', audio, `| ${q1} capture:`, captured);
     await wait(1500); // let the host register its id with the signaling server
 
     // Join without a nickname is refused; then with one. userGesture=true: fullscreen needs activation.
@@ -100,11 +105,50 @@ app.whenReady().then(async () => {
     // (phase 0 covers the single-window case), so warn loudly instead of failing.
     const autoFs = await until(viewer, isFs, 5000).catch(() => false);
     console.log(autoFs ? 'fullscreen: "Assistir em tela cheia" opens in fullscreen' : 'WARNING: "Assistir em tela cheia" did not engage in the two-window test');
+    if (process.env.SMOKE_STATS) {
+      await wait(20000);
+      const stats = await js(host, `(async () => {
+        const pc = [...broadcaster.calls.values()][0].peerConnection;
+        const sender = pc.getSenders().find((x) => x.track?.kind === 'video');
+        const out = [];
+        (await pc.getStats()).forEach((x) => x.type === 'outbound-rtp' && x.kind === 'video' &&
+          out.push({ w: x.frameWidth, h: x.frameHeight, fps: x.framesPerSecond, limit: x.qualityLimitationReason, pref: sender.getParameters().degradationPreference ?? 'default' }));
+        return JSON.stringify(out);
+      })()`);
+      console.log('after 20s host sends:', stats);
+    }
     const names = await until(host, "[...document.querySelectorAll('#viewer-list li')].map(li => li.textContent).join(',')");
     if (names !== 'Smoke Tester') throw new Error(`host viewer list shows "${names}"`);
     const viewerAudio = await js(viewer, "document.getElementById('remote').srcObject.getAudioTracks().length");
     if (!viewerAudio && audio.startsWith('with')) throw new Error('host sends audio but viewer got no audio track');
     console.log('viewer receiving video:', size, '| audio tracks:', viewerAudio, '| host list:', names);
+
+    // Viewers see who is watching too (collapsible panel, open by default).
+    const audience = await until(viewer, "!document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').textContent.includes('(1)') && [...document.querySelectorAll('#audience-panel li')].map(li => li.textContent).join(',')");
+    if (audience !== 'Smoke Tester') throw new Error('viewer audience list shows ' + audience);
+    await js(viewer, "document.getElementById('audience-toggle').click()");
+    if (!(await js(viewer, "document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').getAttribute('aria-expanded') === 'false'"))) throw new Error('audience panel did not collapse');
+    console.log('viewer sees the audience list:', audience, '| panel collapses');
+
+    // Switch from the whole screen to a single window while live: same room, nobody reconnects.
+    const frames = "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames";
+    const viewerPeerId = await js(viewer, 'viewerPeer.id');
+    await js(host, "document.getElementById('switch-source').click()");
+    await until(host, "!document.getElementById('picker').hidden && document.getElementById('picker-title').textContent.includes('Trocar') && Boolean(document.querySelector('.source:not([data-screen])'))");
+    await js(host, "document.querySelector('input[value=none]').checked = true; document.querySelector('.source:not([data-screen])').click()");
+    const info = await until(host, "!document.getElementById('live').hidden && !document.getElementById('live-info').textContent.startsWith('Tela inteira') && document.getElementById('live-info').textContent");
+    const before = await js(viewer, frames);
+    await wait(2000);
+    const after = await js(viewer, frames);
+    const still = await js(host, "document.getElementById('viewers').textContent");
+    if (after <= before) throw new Error('viewer stopped receiving frames after the switch');
+    // The WebRTC sender now carries the new track, and the viewer's picture takes the new source's shape.
+    const senderOk = await js(host, "[...broadcaster.calls.values()][0].peerConnection.getSenders().some((s) => s.track === broadcaster.stream.getVideoTracks()[0])");
+    if (!senderOk) throw new Error('sender still carries the old track');
+    const hostAspect = await js(host, "(s => s.width / s.height)(broadcaster.stream.getVideoTracks()[0].getSettings())");
+    const viewerAspect = await until(viewer, "(v => { const r = v.videoWidth / v.videoHeight; return Math.abs(r - " + hostAspect + ") < 0.05 * " + hostAspect + " && r.toFixed(3); })(document.getElementById('remote'))", 15000);
+    if (!still.includes('1 pessoa') || (await js(viewer, 'viewerPeer.id')) !== viewerPeerId) throw new Error('viewer was dropped by the switch');
+    console.log('switched live to:', info, '| viewer picture now', viewerAspect, 'aspect (host', hostAspect.toFixed(3) + '), same connection');
 
     await js(host, "document.getElementById('stop').click()");
     await until(viewer, "document.getElementById('watch-status').textContent.includes('terminou')", 15000);
@@ -131,10 +175,12 @@ app.whenReady().then(async () => {
     await until(host, "Boolean(document.querySelector('.source[data-screen]'))");
     await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
     await until(host, "document.getElementById('picker-error').textContent.includes('escolha a janela')", 3000);
-    await startHost(host, { audio: 'window', quality: '1080p60', selector: '.source:not([data-screen])' });
+    await startHost(host, { audio: 'window', quality: 'auto', selector: '.source:not([data-screen])' });
     const winAudio = await hostAudio(host);
     requireAudio('window audio', winAudio);
-    console.log('window-only audio:', winAudio, '|', await js(host, "document.getElementById('live-info').textContent"));
+    const winInfo = await js(host, "document.getElementById('live-info').textContent");
+    if (!winInfo.includes('Automático')) throw new Error('auto quality not shown: ' + winInfo);
+    console.log('window-only audio + auto quality:', winAudio, '|', winInfo);
     await js(host, "document.getElementById('stop').click()");
 
     console.log('SMOKE OK');

@@ -8,3 +8,4 @@
 | T4 | (Opcional) Visualizador por link no navegador | eng-frontend | — | T1 | sim | a fazer — exige autorização para publicar |
 | T5 | Tela cheia para quem assiste (H7) | COO | H7 | T1 | — | feito |
 | T6 | v0.2: som só da janela, apelidos e lista, vídeo maior, volume, qualidade | COO | H8–H12 | T1 | — | feito |
+| T7 | v0.3: trocar fonte ao vivo, qualidade automática, lista visível para todos | COO | H13–H15 | T6 | — | feito |

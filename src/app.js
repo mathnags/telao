@@ -33,10 +33,14 @@ async function newPeer(id) {
 // ---------- host ----------
 const AUDIO_LABEL = { none: 'sem som', window: 'som só da janela', system: 'som do PC inteiro' };
 const audioMode = () => document.querySelector('input[name="audio"]:checked')?.value || 'none';
+let switching = false; // picker opened from "Trocar o que mostrar" while live
+let currentQuality = Telao.qualityFor();
+let audioCtx = null;
 
 async function openPicker() {
   $('home-error').textContent = '';
   $('picker-error').textContent = '';
+  $('picker-title').textContent = switching ? 'Trocar o que você está mostrando' : 'O que você quer mostrar?';
   show('picker');
   const grid = $('sources');
   grid.replaceChildren();
@@ -52,7 +56,7 @@ async function openPicker() {
       const label = document.createElement('span');
       label.textContent = s.screen ? `Tela inteira — ${s.name}` : s.name;
       btn.append(img, label);
-      btn.addEventListener('click', () => startBroadcast(s));
+      btn.addEventListener('click', () => pickSource(s));
       grid.append(btn);
     }
   } catch (err) {
@@ -60,21 +64,16 @@ async function openPicker() {
   }
 }
 
-let starting = false;
+// Every broadcast stream carries exactly one audio track (silent if there is no sound),
+// so switching sources can swap tracks without renegotiating with each friend.
+function withAudioTrack(stream) {
+  if (stream.getAudioTracks().length) return stream;
+  audioCtx ??= new AudioContext();
+  const [silent] = audioCtx.createMediaStreamDestination().stream.getAudioTracks();
+  return new MediaStream([...stream.getVideoTracks(), silent]);
+}
 
-async function startBroadcast(source) {
-  if (starting || broadcaster) return; // double-click would orphan a capture
-  const mode = audioMode();
-  if (mode === 'window' && source.screen) {
-    $('picker-error').textContent = 'Para levar só o som da janela, escolha a janela do jogo (não a tela inteira).';
-    return;
-  }
-  starting = true;
-  const quality = Telao.qualityFor($('quality').value);
-  let stream;
-  let peer;
-  let audioFailed = false;
-  const code = Telao.createRoomCode();
+async function captureSource(source, mode, quality) {
   const capture = async (m) => {
     await window.desktop.chooseSource(source.id, m);
     // restrictOwnAudio makes Chromium use Windows process loopback, which works with 7.1 outputs
@@ -83,55 +82,112 @@ async function startBroadcast(source) {
     const fps = { ideal: quality.fps, max: quality.fps };
     return navigator.mediaDevices.getDisplayMedia({ video: { width: { max: quality.width }, height: { max: quality.height }, frameRate: fps }, audio });
   };
+  let stream;
+  let audioFailed = false;
   try {
-    try {
-      stream = await capture(mode);
-    } catch (err) {
-      // If Windows refuses the audio, share the video anyway (unless the user denied capture).
-      if (mode === 'none' || err.name === 'NotAllowedError') throw err;
-      audioFailed = true;
-      stream = await capture('none');
-    }
-    peer = await newPeer(Telao.peerIdFor(code));
+    stream = await capture(mode);
   } catch (err) {
-    stream?.getTracks().forEach((t) => t.stop());
-    $('picker-error').textContent = `Não consegui começar a transmissão: ${err.message}`;
-    return;
-  } finally {
-    starting = false;
+    // If Windows refuses the audio, share the video anyway (unless the user denied capture).
+    if (mode === 'none' || err.name === 'NotAllowedError') throw err;
+    audioFailed = true;
+    stream = await capture('none');
   }
   const [video] = stream.getVideoTracks();
-  video.contentHint = 'motion'; // games: keep frame rate, drop resolution under pressure
+  // Fixed presets: keep frame rate, drop resolution under pressure. Auto: let WebRTC balance both.
+  video.contentHint = quality.auto ? '' : 'motion';
   // Enforce the chosen size even if the capture ignored the request constraints (aspect ratio is kept).
   await video
     .applyConstraints({ width: { max: quality.width }, height: { max: quality.height }, frameRate: { max: quality.fps } })
     .catch((err) => console.warn('quality constraints not applied', err));
+  return { stream: withAudioTrack(stream), audioFailed };
+}
 
+function audioWarning(mode, audioFailed) {
+  if (!audioFailed) return '';
+  return mode === 'window'
+    ? 'Não consegui capturar o som dessa janela, então a transmissão está só com vídeo. Troque para "Todo o som do PC".'
+    : 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Tente trocar de novo; se não der, mudar a saída de áudio do Windows para Estéreo costuma resolver.';
+}
+
+function showLive(source, mode, quality, audioFailed, stream) {
+  $('live-info').textContent = `${source.screen ? 'Tela inteira' : source.name} · ${quality.label} · ${AUDIO_LABEL[audioFailed ? 'none' : mode]}`;
+  $('preview').srcObject = stream;
+  $('live-error').textContent = audioWarning(mode, audioFailed);
+  const [video] = stream.getVideoTracks();
+  // Shared window closed: stop only if it is still the source being broadcast.
+  video.addEventListener('ended', () => broadcaster?.stream.getVideoTracks()[0] === video && stopBroadcast());
+  show('live');
+}
+
+let starting = false;
+
+async function pickSource(source) {
+  if (starting) return; // double-click would orphan a capture
+  const mode = audioMode();
+  if (mode === 'window' && source.screen) {
+    $('picker-error').textContent = 'Para levar só o som da janela, escolha a janela do jogo (não a tela inteira).';
+    return;
+  }
+  starting = true;
+  try {
+    if (switching && broadcaster) await switchSource(source, mode);
+    else if (!broadcaster) await startBroadcast(source, mode);
+  } finally {
+    starting = false;
+  }
+}
+
+async function startBroadcast(source, mode) {
+  const quality = Telao.qualityFor($('quality').value);
+  const code = Telao.createRoomCode();
+  let captured;
+  let peer;
+  try {
+    captured = await captureSource(source, mode, quality);
+    peer = await newPeer(Telao.peerIdFor(code));
+  } catch (err) {
+    captured?.stream.getTracks().forEach((t) => t.stop());
+    $('picker-error').textContent = `Não consegui começar a transmissão: ${err.message}`;
+    return;
+  }
+  currentQuality = quality;
   // PeerJS doesn't reconnect by itself; keep the same code so new friends can still join.
   peer.on('disconnected', () => !peer.destroyed && peer.reconnect());
-  broadcaster = new Telao.Broadcaster(peer, stream, {
-    onViewers: renderViewers,
-    onCall: (call) => tuneSender(call, quality.kbps),
-  });
+  broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: renderViewers, onCall: tuneSender });
   peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
-  video.addEventListener('ended', stopBroadcast); // shared window closed
-
   $('room-code').textContent = pretty(code);
-  $('live-info').textContent = `${quality.label} · ${AUDIO_LABEL[audioFailed ? 'none' : mode]}`;
-  $('preview').srcObject = stream;
-  $('live-error').textContent = audioFailed
-    ? mode === 'window'
-      ? 'Não consegui capturar o som dessa janela, então a transmissão está só com vídeo. Pare e tente "Todo o som do PC".'
-      : 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Para tentar com som, pare e comece de novo; se não der, mudar a saída de áudio do Windows para Estéreo costuma resolver.'
-    : '';
   renderViewers([]);
-  show('live');
+  showLive(source, mode, quality, captured.audioFailed, captured.stream);
+}
+
+// Same room, same friends: capture the new source and swap tracks on every connection.
+async function switchSource(source, mode) {
+  const quality = Telao.qualityFor($('quality').value);
+  let captured;
+  try {
+    captured = await captureSource(source, mode, quality);
+  } catch (err) {
+    $('picker-error').textContent = `Não consegui trocar (${err.message}). A transmissão continua como estava.`;
+    return;
+  }
+  if (!broadcaster) return captured.stream.getTracks().forEach((t) => t.stop()); // stopped meanwhile
+  switching = false;
+  currentQuality = quality;
+  const b = broadcaster; // stopBroadcast() may run while we await
+  await b.replaceStream(captured.stream);
+  if (broadcaster !== b) return;
+  for (const call of b.calls.values()) applyBitrate(call.peerConnection);
+  showLive(source, mode, quality, captured.audioFailed, captured.stream);
 }
 
 function renderViewers(names) {
   const n = names.length;
   $('viewers').textContent = n ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}` : 'Esperando alguém entrar…';
-  $('viewer-list').replaceChildren(
+  fillNames($('viewer-list'), names);
+}
+
+function fillNames(list, names) {
+  list.replaceChildren(
     ...names.map((name) => {
       const li = document.createElement('li');
       li.textContent = name; // never innerHTML: names come from other machines
@@ -140,24 +196,30 @@ function renderViewers(names) {
   );
 }
 
-function tuneSender(call, kbps) {
+async function applyBitrate(pc) {
+  if (pc.connectionState !== 'connected') return;
+  for (const sender of pc.getSenders()) {
+    if (sender.track?.kind !== 'video') continue;
+    const params = sender.getParameters();
+    if (!params.encodings?.length) continue;
+    params.encodings[0].maxBitrate = currentQuality.kbps * 1000; // per friend; mesh, so upload = kbps × friends
+    // Auto: trade resolution and fps evenly (screen capture otherwise keeps resolution and drops fps).
+    // Fixed presets set none: 'maintain-framerate' pinned viewers at 480x270 in the smoke test.
+    if (currentQuality.auto) params.degradationPreference = 'balanced';
+    else delete params.degradationPreference;
+    await sender.setParameters(params).catch((err) => console.warn('maxBitrate not applied', err));
+  }
+}
+
+function tuneSender(call) {
   const pc = call.peerConnection;
-  pc.addEventListener('connectionstatechange', async () => {
-    if (pc.connectionState !== 'connected') return;
-    for (const sender of pc.getSenders()) {
-      if (sender.track?.kind !== 'video') continue;
-      const params = sender.getParameters();
-      if (!params.encodings?.length) continue;
-      params.encodings[0].maxBitrate = kbps * 1000; // per friend; mesh, so upload = kbps × friends
-      // No degradationPreference: 'maintain-framerate' pinned viewers at 480x270 in the smoke test.
-      await sender.setParameters(params).catch((err) => console.warn('maxBitrate not applied', err));
-    }
-  });
+  pc.addEventListener('connectionstatechange', () => applyBitrate(pc));
 }
 
 function stopBroadcast() {
   broadcaster?.stop();
   broadcaster = null;
+  switching = false;
   $('preview').srcObject = null;
   $('room-code').textContent = '';
   renderViewers([]);
@@ -186,7 +248,7 @@ async function watch(event) {
   const startFs = $('start-fullscreen').checked;
   pref.set('fullscreen', startFs ? '1' : '');
   // Must run inside the submit gesture; the video shows black until the stream arrives.
-  if (startFs) $('remote').requestFullscreen().catch((err) => console.warn('fullscreen refused:', err.message));
+  if (startFs) $('stage').requestFullscreen().catch((err) => console.warn('fullscreen refused:', err.message));
 
   const attempt = Symbol('watch');
   viewerPeer = attempt; // lets leave() during the await cancel this attempt
@@ -202,6 +264,10 @@ async function watch(event) {
   peer.on('open', () => {
     const conn = peer.connect(Telao.peerIdFor(code), { metadata: { name } });
     conn.on('close', () => peer === viewerPeer && endWatch('A transmissão terminou.'));
+    conn.on('data', (data) => {
+      const names = peer === viewerPeer && Telao.parseViewersMessage(data);
+      if (names) renderAudience(names);
+    });
   });
   peer.on('call', (call) => {
     call.answer(); // receive-only
@@ -217,15 +283,27 @@ async function watch(event) {
   peer.on('error', (err) => peer === viewerPeer && !$('remote').srcObject && endWatch(Telao.errorMessage(err.type)));
 }
 
+function renderAudience(names) {
+  $('audience-toggle').textContent = `Quem assiste (${names.length})`;
+  fillNames($('audience-panel'), names);
+}
+
+function toggleAudience(open = $('audience-panel').hidden) {
+  $('audience-panel').hidden = !open;
+  $('audience-toggle').setAttribute('aria-expanded', String(open));
+  pref.set('audience', open ? '1' : '');
+}
+
 // Leave fullscreen so the viewer actually sees why the screen went black.
 function endWatch(message) {
   $('watch-status').textContent = message;
+  renderAudience([]);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else $('remote').requestFullscreen().catch(() => {});
+  else $('stage').requestFullscreen().catch(() => {});
 }
 
 function leave() {
@@ -233,6 +311,7 @@ function leave() {
   viewerPeer = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('remote').srcObject = null;
+  renderAudience([]);
   show('home');
 }
 
@@ -249,7 +328,15 @@ function applyVolume() {
 // ---------- wiring ----------
 $('go-host').addEventListener('click', openPicker);
 $('picker-refresh').addEventListener('click', openPicker);
-$('picker-back').addEventListener('click', () => show('home'));
+$('picker-back').addEventListener('click', () => {
+  show(switching && broadcaster ? 'live' : 'home');
+  switching = false;
+});
+$('switch-source').addEventListener('click', () => {
+  switching = true;
+  openPicker();
+});
+$('audience-toggle').addEventListener('click', () => toggleAudience());
 $('stop').addEventListener('click', stopBroadcast);
 $('copy').addEventListener('click', () => navigator.clipboard.writeText($('room-code').textContent));
 $('join-form').addEventListener('submit', watch);
@@ -278,6 +365,7 @@ const savedAudio = pref.get('audio', 'none');
 if (Object.hasOwn(AUDIO_LABEL, savedAudio)) document.querySelector(`input[name="audio"][value="${savedAudio}"]`).checked = true;
 document.querySelectorAll('input[name="audio"]').forEach((r) => r.addEventListener('change', () => pref.set('audio', audioMode())));
 $('nickname').value = pref.get('nickname', '');
+toggleAudience(pref.get('audience', '1') === '1');
 $('start-fullscreen').checked = pref.get('fullscreen', '') === '1';
 $('volume').value = pref.get('volume', '100');
 $('remote').muted = pref.get('muted', '') === '1';

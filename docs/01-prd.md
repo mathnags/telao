@@ -17,6 +17,9 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H10 | Como quem assiste, vejo o vídeo grande sem tela cheia | A tela Assistir usa a janela inteira, sem barra de rolagem (≥75% da altura) |
 | H11 | Como quem assiste, ajusto o volume | Controle deslizante e botão Mudo, lembrados entre usos |
 | H12 | Como quem transmite, escolho a qualidade | 1080p60, 1080p30, 720p60, 720p30 ou 480p30; resolução, fps e taxa de bits por amigo seguem a escolha |
+| H13 | Como quem transmite, troco o que mostro sem parar | "Trocar o que mostrar" reabre o seletor (som e qualidade também podem mudar); quem assiste continua conectado e passa a ver a nova fonte; se a troca falhar, a transmissão segue como estava |
+| H14 | Qualidade automática | "Automático (ajusta à internet)" é o padrão: captura até 1080p60 e deixa o WebRTC equilibrar resolução e fps conforme a conexão |
+| H15 | Todos veem quem está assistindo | Quem assiste vê a lista de apelidos num painel sobre o canto do vídeo, aberto/fechado pelo botão "Quem assiste (N)" (lembrado entre usos) |
 
 **Fora do escopo:** chat, voz, contas/login, gravação, link pelo navegador (fica para depois, ver ADR 0001), instalador assinado.
 

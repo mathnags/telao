@@ -30,14 +30,23 @@
   }
 
   // Host picks one; bitrate is per viewer (mesh), so upload ≈ kbps × viewers.
+  // auto: capture up to 1080p60 with a high ceiling and let WebRTC balance resolution vs fps.
   const QUALITY = {
+    auto: { label: 'Automático (ajusta à internet)', width: 1920, height: 1080, fps: 60, kbps: 8000, auto: true },
     '1080p60': { label: '1920×1080 · 60 fps', width: 1920, height: 1080, fps: 60, kbps: 8000 },
     '1080p30': { label: '1920×1080 · 30 fps', width: 1920, height: 1080, fps: 30, kbps: 5000 },
     '720p60': { label: '1280×720 · 60 fps', width: 1280, height: 720, fps: 60, kbps: 5000 },
     '720p30': { label: '1280×720 · 30 fps', width: 1280, height: 720, fps: 30, kbps: 2500 },
     '480p30': { label: '854×480 · 30 fps (internet fraca)', width: 854, height: 480, fps: 30, kbps: 1200 },
   };
-  const DEFAULT_QUALITY = '1080p60';
+  const DEFAULT_QUALITY = 'auto';
+
+  const MAX_LISTED = 50;
+  // Viewer side: the host's viewer list arrives over the data channel; accept only the expected shape.
+  function parseViewersMessage(data) {
+    if (!data || data.type !== 'viewers' || !Array.isArray(data.names)) return null;
+    return data.names.slice(0, MAX_LISTED).map(sanitizeName);
+  }
   const qualityFor = (key) => (Object.hasOwn(QUALITY, key) ? QUALITY[key] : QUALITY[DEFAULT_QUALITY]);
 
   // Host side: every viewer opens a data connection; the host answers by calling it with the stream.
@@ -49,6 +58,7 @@
       this.onCall = onCall;
       this.calls = new Map();
       this.names = new Map();
+      this.conns = new Map();
       this.stopped = false;
       peer.on('connection', (conn) => this.#accept(conn));
     }
@@ -67,20 +77,52 @@
         const call = this.peer.call(conn.peer, this.stream);
         this.calls.set(conn.peer, call);
         this.names.set(conn.peer, sanitizeName(conn.metadata?.name));
+        this.conns.set(conn.peer, conn);
         this.onCall(call);
-        this.onViewers(this.viewerNames);
+        this.#changed();
         const drop = () => {
           if (this.calls.get(conn.peer) !== call) return;
           this.calls.delete(conn.peer);
           this.names.delete(conn.peer);
+          this.conns.delete(conn.peer);
           call.close();
           conn.close();
-          this.onViewers(this.viewerNames);
+          this.#changed();
         };
         call.on('close', drop);
         call.on('error', drop);
         conn.on('close', drop);
       });
+    }
+
+    // Everyone (host UI and every viewer) sees who is watching.
+    #changed() {
+      const names = this.viewerNames;
+      this.onViewers(names);
+      for (const conn of this.conns.values()) {
+        try {
+          conn.send({ type: 'viewers', names });
+        } catch {
+          // a viewer that is mid-disconnect just misses this update
+        }
+      }
+    }
+
+    // Switch what is shared without dropping anyone: swap tracks on every live connection.
+    // Both streams always carry one video and one audio track (silent if needed), so kinds match.
+    async replaceStream(next) {
+      const old = this.stream;
+      this.stream = next; // viewers joining from now on get the new one
+      const swaps = [];
+      for (const call of this.calls.values()) {
+        for (const sender of call.peerConnection?.getSenders() ?? []) {
+          const kind = sender.track?.kind;
+          const track = kind && next.getTracks().find((t) => t.kind === kind);
+          if (track) swaps.push(sender.replaceTrack(track));
+        }
+      }
+      await Promise.allSettled(swaps);
+      for (const t of old.getTracks()) if (!next.getTracks().includes(t)) t.stop();
     }
 
     stop() {
@@ -89,6 +131,7 @@
       for (const call of this.calls.values()) call.close();
       this.calls.clear();
       this.names.clear();
+      this.conns.clear();
       this.stream.getTracks().forEach((t) => t.stop());
       this.peer.destroy();
       this.onViewers([]);
@@ -111,6 +154,8 @@
     QUALITY,
     DEFAULT_QUALITY,
     qualityFor,
+    parseViewersMessage,
+    MAX_LISTED,
     Broadcaster,
     errorMessage,
     CODE_LEN,

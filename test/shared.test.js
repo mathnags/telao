@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, Broadcaster, errorMessage, CODE_LEN, NAME_MAX } = require('../src/shared');
+const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX } = require('../src/shared');
 const { windowHandleFrom } = require('../src/winaudio');
 const { buildIceServers } = require('../src/ice');
 
@@ -32,21 +32,28 @@ test('normalizeRoomCode accepts what people paste and rejects junk', () => {
 
 // Minimal fakes of the PeerJS objects the Broadcaster touches.
 class FakeConn extends EventEmitter {
-  constructor(peer, metadata) { super(); this.peer = peer; this.metadata = metadata; this.closed = false; }
+  constructor(peer, metadata) { super(); this.peer = peer; this.metadata = metadata; this.closed = false; this.sent = []; }
+  send(msg) { if (this.closed) throw new Error('closed'); this.sent.push(msg); }
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 class FakeCall extends EventEmitter {
-  constructor(to) { super(); this.to = to; this.closed = false; }
+  constructor(to, stream) {
+    super(); this.to = to; this.closed = false;
+    const senders = stream.getTracks().map((track) => ({ track, replaceTrack(t) { this.track = t; return Promise.resolve(); } }));
+    this.peerConnection = { getSenders: () => senders };
+  }
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 class FakePeer extends EventEmitter {
   constructor() { super(); this.calls = []; this.destroyed = false; }
-  call(to, stream) { const c = new FakeCall(to); c.stream = stream; this.calls.push(c); return c; }
+  call(to, stream) { const c = new FakeCall(to, stream); c.stream = stream; this.calls.push(c); return c; }
   destroy() { this.destroyed = true; }
 }
+const fakeTrack = (kind) => ({ kind, stopped: false, stop() { this.stopped = true; } });
 const fakeStream = () => {
-  const track = { stopped: false, stop() { this.stopped = true; } };
-  return { track, getTracks: () => [track] };
+  const track = fakeTrack('video');
+  const audio = fakeTrack('audio');
+  return { track, audio, getTracks: () => [track, audio] };
 };
 
 function setup() {
@@ -155,6 +162,8 @@ test('quality presets are sane and unknown keys fall back to the default', () =>
   }
   assert.equal(qualityFor('720p30'), QUALITY['720p30']);
   assert.equal(qualityFor('nope'), QUALITY[DEFAULT_QUALITY]);
+  assert.equal(DEFAULT_QUALITY, 'auto');
+  assert.ok(QUALITY.auto.auto && !QUALITY['720p30'].auto);
   assert.equal(qualityFor(undefined), QUALITY[DEFAULT_QUALITY]);
 });
 
@@ -164,4 +173,70 @@ test('windowHandleFrom only accepts window source ids with a numeric handle', ()
   assert.equal(windowHandleFrom('window:12; calc:0'), null);
   assert.equal(windowHandleFrom('window:12:0 & calc'), null);
   assert.equal(windowHandleFrom(undefined), null);
+});
+
+test('every viewer receives the current viewer list whenever it changes', () => {
+  const { b, join } = setup();
+  const a = join('v1', 'Ana');
+  const c = join('v2', 'Beto');
+  assert.deepEqual(a.sent.at(-1), { type: 'viewers', names: ['Ana', 'Beto'] });
+  assert.deepEqual(c.sent.at(-1), { type: 'viewers', names: ['Ana', 'Beto'] });
+  a.close();
+  assert.deepEqual(c.sent.at(-1), { type: 'viewers', names: ['Beto'] });
+  const sentBefore = a.sent.length;
+  join('v3', 'Carol');
+  assert.equal(a.sent.length, sentBefore); // the one who left gets nothing more
+  assert.deepEqual(b.viewerNames, ['Beto', 'Carol']);
+});
+
+test('a viewer whose send throws does not break the update for the others', () => {
+  const { join } = setup();
+  const a = join('v1', 'Ana');
+  a.send = () => { throw new Error('channel closing'); };
+  const c = join('v2', 'Beto');
+  assert.deepEqual(c.sent.at(-1), { type: 'viewers', names: ['Ana', 'Beto'] });
+});
+
+test('replaceStream swaps video and audio on every live call, stops old tracks, serves new joiners', async () => {
+  const { peer, stream, b, join } = setup();
+  join('v1', 'Ana');
+  join('v2', 'Beto');
+  const next = fakeStream();
+  await b.replaceStream(next);
+  for (const call of peer.calls) {
+    const tracks = call.peerConnection.getSenders().map((s) => s.track);
+    assert.deepEqual(tracks, [next.track, next.audio]);
+  }
+  assert.ok(stream.track.stopped && stream.audio.stopped);
+  assert.ok(!next.track.stopped && !next.audio.stopped);
+  join('v3', 'Carol');
+  assert.equal(peer.calls.at(-1).stream, next);
+});
+
+test('replaceStream keeps tracks shared by both streams alive (e.g. the silent audio track)', async () => {
+  const { stream, b } = setup();
+  const next = { track: fakeTrack('video'), getTracks: () => [next.track, stream.audio] };
+  await b.replaceStream(next);
+  assert.ok(stream.track.stopped);
+  assert.ok(!stream.audio.stopped);
+});
+
+test('a viewer joining while a switch is in flight gets the new stream', async () => {
+  const { peer, b, join } = setup();
+  join('v1', 'Ana');
+  const next = fakeStream();
+  const pending = b.replaceStream(next);
+  join('v2', 'Beto'); // arrives before the track swaps settle
+  await pending;
+  assert.equal(peer.calls.at(-1).stream, next);
+  assert.deepEqual(peer.calls[0].peerConnection.getSenders().map((s) => s.track), [next.track, next.audio]);
+});
+
+test('parseViewersMessage accepts only the expected shape and sanitizes names', () => {
+  assert.deepEqual(parseViewersMessage({ type: 'viewers', names: [' Ana ', '', '<b>x</b>'] }), ['Ana', 'Anônimo', '<b>x</b>']);
+  assert.equal(parseViewersMessage({ type: 'viewers', names: 'Ana' }), null);
+  assert.equal(parseViewersMessage({ type: 'other', names: [] }), null);
+  assert.equal(parseViewersMessage('viewers'), null);
+  assert.equal(parseViewersMessage(null), null);
+  assert.equal(parseViewersMessage({ type: 'viewers', names: Array(500).fill('x') }).length, MAX_LISTED);
 });

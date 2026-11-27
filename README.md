@@ -25,13 +25,15 @@ npm start
 
 Funciona também com headset em 7.1/surround. Se o Windows recusar o som, a transmissão segue só com vídeo e o app avisa.
 
-**Qualidade:** escolha entre 1080p60, 1080p30, 720p60, 720p30 e 480p30 antes de transmitir. Se a imagem travar para alguém, baixe a qualidade.
+**Qualidade:** o padrão é **Automático**, que ajusta resolução e fps à sua internet. Se preferir travar, escolha 1080p60, 1080p30, 720p60, 720p30 ou 480p30.
 
-**Quem está assistindo:** cada amigo informa um apelido ao entrar, e você vê a lista na tela "Ao vivo".
+**Trocar o que mostrar:** durante a transmissão, use "Trocar o que mostrar" para ir de uma janela para a tela inteira (ou outra janela, ou mudar o som e a qualidade). Ninguém cai, e o código continua o mesmo.
+
+**Quem está assistindo:** cada amigo informa um apelido ao entrar. Você vê a lista na tela "Ao vivo", e os amigos a veem no botão "Quem assiste", que abre e fecha.
 
 **Volume:** quem assiste tem um controle de volume e um botão Mudo.
 
-**Upload:** cada amigo consome a taxa da qualidade escolhida (8 Mbps em 1080p60, 5 em 1080p30/720p60, 2,5 em 720p30, 1,2 em 480p30).
+**Upload:** cada amigo consome a taxa da qualidade escolhida (até 8 Mbps no Automático e em 1080p60, 5 em 1080p30/720p60, 2,5 em 720p30, 1,2 em 480p30).
 
 ## Gerar o .exe localmente
 ```powershell
