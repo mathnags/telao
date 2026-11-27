@@ -22,6 +22,8 @@
         <section class="card">
           <h2>Assistir</h2>
           <form id="join-form">
+            <label for="nickname">Seu apelido</label>
+            <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />
             <label for="code">Código da transmissão</label>
             <input id="code" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
             <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
@@ -38,10 +40,21 @@
         <h2>O que você quer mostrar?</h2>
         <button id="picker-refresh">Atualizar lista</button>
       </header>
-      <label class="check"><input type="checkbox" id="with-audio" /> Incluir o som do PC</label>
+      <div class="options">
+        <fieldset>
+          <legend>Som</legend>
+          <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
+          <label class="check"><input type="radio" name="audio" value="window" /> Só o som da janela escolhida (ex.: só o jogo)</label>
+          <label class="check"><input type="radio" name="audio" value="system" /> Todo o som do PC (inclui o Discord)</label>
+        </fieldset>
+        <label class="select">
+          Qualidade
+          <select id="quality"></select>
+        </label>
+      </div>
       <p class="muted small">
-        O som inclui tudo o que toca no PC, até as vozes do Discord. Se seus amigos se ouvirem em eco, desligue.
-        No VALORANT, use o modo "Janela em tela cheia" ou compartilhe a tela inteira; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
+        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Todo o som do PC"). No som do PC inteiro, as vozes do Discord também vão, e seus amigos podem se ouvir em eco.
+        No VALORANT, use o modo "Janela em tela cheia"; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
       </p>
       <div id="sources" class="grid"></div>
       <p id="picker-error" class="error" role="alert"></p>
@@ -57,16 +70,24 @@
         <span class="muted">Código para os amigos</span>
         <output id="room-code" class="code"></output>
         <button id="copy">Copiar</button>
+        <span id="live-info" class="muted"></span>
       </div>
-      <p id="viewers" class="muted" aria-live="polite">Esperando alguém entrar…</p>
+      <section class="audience" aria-live="polite">
+        <p id="viewers" class="muted">Esperando alguém entrar…</p>
+        <ul id="viewer-list"></ul>
+      </section>
       <video id="preview" muted autoplay playsinline></video>
       <p id="live-error" class="error" role="alert"></p>
     </main>
 
-    <main id="watch" class="view" hidden>
+    <main id="watch" class="view wide" hidden>
       <header class="bar">
         <button id="leave">Sair</button>
         <h2 id="watch-status">Conectando…</h2>
+        <button id="mute" aria-pressed="false">Mudo</button>
+        <label class="volume">
+          <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
+        </label>
         <button id="fullscreen" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo">Tela cheia (F)</button>
       </header>
       <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>

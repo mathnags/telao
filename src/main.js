@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, dialog } = require('electron');
 const { buildIceServers } = require('./ice');
+const { pidForWindow } = require('./winaudio');
 
 // .env next to the app (dev: project root; portable .exe: its folder, not the temp unpack dir). Optional.
 // Packaged: own file name, since the .exe often sits in Downloads next to unrelated .env files.
@@ -17,24 +18,31 @@ for (const file of envFiles) {
 }
 
 let sources = [];
-let chosen = null; // { id, audio }
+let chosen = null; // { id, audio: undefined | 'loopback' | 'applicationLoopback:<pid>' }
 
 ipcMain.handle('list-sources', async () => {
   sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
   return sources.map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL(), screen: s.id.startsWith('screen:') }));
 });
 
-ipcMain.handle('choose-source', (_e, id, audio) => {
+// audioMode: 'none' | 'system' (whole PC) | 'window' (only the chosen window's process, e.g. the game).
+ipcMain.handle('choose-source', async (_e, id, audioMode) => {
   if (!sources.some((s) => s.id === id)) throw new Error('unknown source');
-  chosen = { id, audio: Boolean(audio) };
+  if (!['none', 'system', 'window'].includes(audioMode)) throw new Error('unknown audio mode');
+  let audio;
+  if (audioMode === 'system') audio = 'loopback';
+  // Undocumented in Electron's typings (Chromium device id for process loopback): Electron is pinned
+  // to an exact version in package.json; re-check "only the window's audio" before any Electron upgrade.
+  if (audioMode === 'window') audio = `applicationLoopback:${await pidForWindow(id)}`;
+  chosen = { id, audio };
 });
 
 ipcMain.handle('ice-servers', () => buildIceServers());
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1100,
-    height: 760,
+    width: 1280,
+    height: 820,
     minWidth: 720,
     minHeight: 520,
     backgroundColor: '#0f1115',
@@ -53,7 +61,7 @@ app.whenReady().then(() => {
   session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
     const source = chosen && sources.find((s) => s.id === chosen.id);
     if (!source) return callback(null);
-    callback(chosen.audio ? { video: source, audio: 'loopback' } : { video: source });
+    callback(chosen.audio ? { video: source, audio: chosen.audio } : { video: source });
   });
   try {
     buildIceServers();

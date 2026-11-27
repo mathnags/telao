@@ -12,6 +12,11 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H5 | Som do PC (opcional) | Caixa "Incluir o som do PC", com aviso de que isso também captura as vozes do Discord; se o Windows recusar o som (saída 7.1), transmite só o vídeo e avisa como trocar para Estéreo |
 | H6 | Saber quem está vendo | Contador "N pessoas assistindo" |
 | H7 | Como quem assiste, vejo em tela cheia | A caixa "Assistir em tela cheia" (lembrada entre usos) abre direto em tela cheia; botão, tecla F e clique duplo alternam; ao fim da transmissão ou em erro, a tela cheia sai sozinha para mostrar a mensagem |
+| H8 | Como quem transmite, levo só o som do jogo | O modo "Só o som da janela escolhida" captura apenas o processo da janela (o Discord fica de fora); exige escolher uma janela, não a tela inteira; se falhar, segue só com vídeo e avisa |
+| H9 | Como quem transmite, vejo quem está assistindo | Quem entra informa um apelido (obrigatório, até 24 caracteres, lembrado); o host vê a lista de apelidos ao vivo |
+| H10 | Como quem assiste, vejo o vídeo grande sem tela cheia | A tela Assistir usa a janela inteira, sem barra de rolagem (≥75% da altura) |
+| H11 | Como quem assiste, ajusto o volume | Controle deslizante e botão Mudo, lembrados entre usos |
+| H12 | Como quem transmite, escolho a qualidade | 1080p60, 1080p30, 720p60, 720p30 ou 480p30; resolução, fps e taxa de bits por amigo seguem a escolha |
 
 **Fora do escopo:** chat, voz, contas/login, gravação, link pelo navegador (fica para depois, ver ADR 0001), instalador assinado.
 

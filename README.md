@@ -18,10 +18,20 @@ npm start
 
 **Dica VALORANT:** use o modo "Janela em tela cheia" ou compartilhe a tela inteira. No modo tela cheia exclusiva, a captura da janela pode ficar preta.
 
-**Som do PC:** captura tudo o que toca no PC, inclusive o Discord. Se os amigos ouvirem eco, desligue.
-Funciona também com headset em 7.1/surround. Se o Windows recusar o som mesmo assim, a transmissão segue só com vídeo e o app avisa.
+**Som:** na tela de escolha há três opções:
+- **Sem som.**
+- **Só o som da janela escolhida:** ideal para o VALORANT, porque vai só o som do jogo e o Discord fica de fora. Escolha a *janela* do jogo, não a tela inteira.
+- **Todo o som do PC:** inclui o Discord, e os amigos podem ouvir eco.
 
-**Upload:** cada amigo consome até ~8 Mbps do seu upload.
+Funciona também com headset em 7.1/surround. Se o Windows recusar o som, a transmissão segue só com vídeo e o app avisa.
+
+**Qualidade:** escolha entre 1080p60, 1080p30, 720p60, 720p30 e 480p30 antes de transmitir. Se a imagem travar para alguém, baixe a qualidade.
+
+**Quem está assistindo:** cada amigo informa um apelido ao entrar, e você vê a lista na tela "Ao vivo".
+
+**Volume:** quem assiste tem um controle de volume e um botão Mudo.
+
+**Upload:** cada amigo consome a taxa da qualidade escolhida (8 Mbps em 1080p60, 5 em 1080p30/720p60, 2,5 em 720p30, 1,2 em 480p30).
 
 ## Gerar o .exe localmente
 ```powershell

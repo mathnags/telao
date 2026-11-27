@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção (lotes 1–3 concluídos). O `.exe` portátil está pronto, com tela cheia para quem assiste.
+**Fase atual:** 4 — Construção. v0.1.1 publicada; v0.2 (lote 6) pronta localmente, aguardando autorização para publicar.
 **Atualizado em:** 2026-11-27
 
 ## Feito
@@ -13,6 +13,7 @@
 - Lote 3 (T5): tela cheia para quem assiste. A caixa "Assistir em tela cheia" fica lembrada; botão, tecla F e clique duplo alternam; a tela cheia sai sozinha quando a transmissão acaba. Conferido no smoke e2e. Revisão: aprovado (`docs/revisoes/2026-11-27-lote3-tela-cheia.md`).
 - Lote 4 (bug do som): "Could not start audio source" acontecia porque o headset MCHOSE V9 PRO está em 7.1 (8 canais) e a captura de som do Windows no Chromium só aceita Estéreo (`0x88890008`). Agora a transmissão segue só com vídeo e avisa como corrigir. Revisão: aprovado (`docs/revisoes/2026-11-27-lote4-audio.md`).
 - Lote 5: o som do PC agora funciona com o headset em 7.1. O app pede `restrictOwnAudio`, e o Chromium passa a usar o process loopback do Windows, que não depende do formato do dispositivo. Pico medido de 0,19 RMS com som tocando, e quem assiste recebe a faixa de áudio. Revisão: aprovado (`docs/revisoes/2026-11-27-lote5-audio-71.md`).
+- Lote 6 (v0.2): som só da janela (process loopback do processo da janela; Discord fora), apelido obrigatório + lista de quem assiste no host, vídeo maior sem tela cheia (sem rolagem, 76–89% da altura), volume/Mudo para quem assiste, presets de qualidade (1080p60 … 480p30). `npm test` 14/14; smoke 3/3 cobrindo todos os itens. Revisão: `docs/revisoes/2026-11-27-lote6-v02.md`.
 
 - Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`; a `v0.1.1` inclui a correção do som em headsets 7.1.
 
