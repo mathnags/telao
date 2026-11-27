@@ -51,14 +51,17 @@ async function startBroadcast(sourceId) {
   const code = Telao.createRoomCode();
   const capture = async (withAudio) => {
     await window.desktop.chooseSource(sourceId, withAudio);
-    return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio: withAudio });
+    // restrictOwnAudio makes Chromium use Windows process loopback, which works with 7.1 outputs
+    // (plain device loopback fails there with AUDCLNT_E_UNSUPPORTED_FORMAT).
+    const audio = withAudio && { restrictOwnAudio: true };
+    return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio });
   };
   try {
     try {
       stream = await capture(audio);
     } catch (err) {
-      // Windows loopback refuses some outputs (e.g. headsets set to 7.1): still share the video.
-      if (!audio || err.name !== 'NotReadableError') throw err;
+      // If Windows still refuses system audio, share the video anyway (unless the user denied capture).
+      if (!audio || err.name === 'NotAllowedError') throw err;
       audioFailed = true;
       stream = await capture(false);
     }
@@ -85,7 +88,7 @@ async function startBroadcast(sourceId) {
   $('room-code').textContent = pretty(code);
   $('preview').srcObject = stream;
   $('live-error').textContent = audioFailed
-    ? 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Isso costuma acontecer quando o fone ou headset está em 7.1/surround: mude a saída para Estéreo nas configurações de som do Windows e comece de novo.'
+    ? 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Para tentar com som, pare e comece de novo; se não der, mudar a saída de áudio do Windows para Estéreo costuma resolver.'
     : '';
   show('live');
 }

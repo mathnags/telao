@@ -26,13 +26,14 @@ app.whenReady().then(async () => {
     await host.webContents.executeJavaScript("document.getElementById('go-host').click()");
     const pick = "document.querySelector('.source[data-screen]') || document.querySelector('.source')";
     await until(host, `Boolean(${pick})`);
-    // "Incluir o som do PC" on: must broadcast either with audio or, if Windows refuses loopback, video-only + warning.
+    // "Incluir o som do PC" on: must capture system audio (regression: 7.1 headsets used to fail).
+    // SMOKE_ALLOW_NO_AUDIO=1 accepts the video-only fallback on machines without an audio output.
     await host.webContents.executeJavaScript(`document.getElementById('with-audio').checked = true; (${pick}).click()`);
     const code = await until(host, "document.getElementById('room-code').textContent");
     const audio = await host.webContents.executeJavaScript(
       "document.getElementById('preview').srcObject.getAudioTracks().length ? 'with system audio' : (document.getElementById('live-error').textContent.includes('só com vídeo') ? 'video-only fallback (warning shown)' : 'NO AUDIO AND NO WARNING')",
     );
-    if (audio.startsWith('NO')) throw new Error('audio option: ' + audio);
+    if (audio.startsWith('NO') || (audio.startsWith('video-only') && !process.env.SMOKE_ALLOW_NO_AUDIO)) throw new Error('audio option: ' + audio);
     console.log('room code:', code, '| audio:', audio);
     await wait(1500); // let the host register its id with the signaling server
 
@@ -59,7 +60,9 @@ app.whenReady().then(async () => {
     await until(viewer, isFs, 5000);
     console.log('fullscreen: opens with checkbox, F toggles off and on');
     const viewers = await until(host, "document.getElementById('viewers').textContent.includes('1 pessoa') && document.getElementById('viewers').textContent");
-    console.log('viewer receiving video:', size, '| host shows:', viewers);
+    const viewerAudio = await viewer.webContents.executeJavaScript("document.getElementById('remote').srcObject.getAudioTracks().length");
+    if (audio.startsWith('with') && !viewerAudio) throw new Error('host sends audio but viewer got no audio track');
+    console.log('viewer receiving video:', size, '| audio tracks:', viewerAudio, '| host shows:', viewers);
     await wait(8000); // WebRTC starts low and ramps up as bandwidth estimation settles
     const later = await viewer.webContents.executeJavaScript("(v => `${v.videoWidth}x${v.videoHeight}`)(document.getElementById('remote'))");
     const captured = await host.webContents.executeJavaScript("(s => `${s.width}x${s.height}@${s.frameRate}`)(document.getElementById('preview').srcObject.getVideoTracks()[0].getSettings())");
