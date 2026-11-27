@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção. v0.1.1 publicada; v0.2 (lote 6) pronta localmente, aguardando autorização para publicar.
+**Fase atual:** 4 — Construção. v0.2.0 publicada em 2026-11-27 (https://github.com/mathnags/telao/releases/latest), autorizada pelo fundador.
 **Atualizado em:** 2026-11-27
 
 ## Feito
