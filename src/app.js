@@ -47,10 +47,21 @@ async function startBroadcast(sourceId) {
   const audio = $('with-audio').checked;
   let stream;
   let peer;
+  let audioFailed = false;
   const code = Telao.createRoomCode();
+  const capture = async (withAudio) => {
+    await window.desktop.chooseSource(sourceId, withAudio);
+    return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio: withAudio });
+  };
   try {
-    await window.desktop.chooseSource(sourceId, audio);
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio });
+    try {
+      stream = await capture(audio);
+    } catch (err) {
+      // Windows loopback refuses some outputs (e.g. headsets set to 7.1): still share the video.
+      if (!audio || err.name !== 'NotReadableError') throw err;
+      audioFailed = true;
+      stream = await capture(false);
+    }
     peer = await newPeer(Telao.peerIdFor(code));
   } catch (err) {
     stream?.getTracks().forEach((t) => t.stop());
@@ -73,7 +84,9 @@ async function startBroadcast(sourceId) {
 
   $('room-code').textContent = pretty(code);
   $('preview').srcObject = stream;
-  $('live-error').textContent = '';
+  $('live-error').textContent = audioFailed
+    ? 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Isso costuma acontecer quando o fone ou headset está em 7.1/surround: mude a saída para Estéreo nas configurações de som do Windows e comece de novo.'
+    : '';
   show('live');
 }
 

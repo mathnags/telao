@@ -26,9 +26,14 @@ app.whenReady().then(async () => {
     await host.webContents.executeJavaScript("document.getElementById('go-host').click()");
     const pick = "document.querySelector('.source[data-screen]') || document.querySelector('.source')";
     await until(host, `Boolean(${pick})`);
-    await host.webContents.executeJavaScript(`(${pick}).click()`);
+    // "Incluir o som do PC" on: must broadcast either with audio or, if Windows refuses loopback, video-only + warning.
+    await host.webContents.executeJavaScript(`document.getElementById('with-audio').checked = true; (${pick}).click()`);
     const code = await until(host, "document.getElementById('room-code').textContent");
-    console.log('room code:', code);
+    const audio = await host.webContents.executeJavaScript(
+      "document.getElementById('preview').srcObject.getAudioTracks().length ? 'with system audio' : (document.getElementById('live-error').textContent.includes('só com vídeo') ? 'video-only fallback (warning shown)' : 'NO AUDIO AND NO WARNING')",
+    );
+    if (audio.startsWith('NO')) throw new Error('audio option: ' + audio);
+    console.log('room code:', code, '| audio:', audio);
     await wait(1500); // let the host register its id with the signaling server
 
     // userGesture=true: fullscreen needs a user activation, like the real click on "Assistir".

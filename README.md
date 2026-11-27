@@ -14,6 +14,10 @@ npm start
 **Dica VALORANT:** use o modo "Janela em tela cheia" ou compartilhe a tela inteira. No modo tela cheia exclusiva, a captura da janela pode ficar preta.
 
 **Som do PC:** captura tudo o que toca no PC, inclusive o Discord. Se os amigos ouvirem eco, desligue.
+Ele só funciona se a saída padrão do Windows estiver em **Estéreo**. Headset em 7.1/surround dá o erro `0x88890008` e a transmissão segue só com vídeo. Para corrigir:
+1. Desligue o "7.1 virtual / surround" no software do fabricante do headset.
+2. Aperte Win+R, digite `mmsys.cpl` e, na aba **Reprodução**, selecione o dispositivo → **Configurar** → **Estéreo**.
+3. Se não houver a opção Estéreo, defina como padrão outra saída que seja estéreo.
 
 **Upload:** cada amigo consome até ~8 Mbps do seu upload.
 

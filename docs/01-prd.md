@@ -9,7 +9,7 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H2 | Como quem transmite, inicio e paro a transmissão | Ao iniciar, aparece um código e o botão Copiar; ao parar, a captura para e quem está assistindo vê "A transmissão terminou." |
 | H3 | Como quem assiste, entro com um código | Aceita o código com maiúsculas, espaços ou hífens; código inválido mostra erro sem conectar; código inexistente mostra "Código não encontrado" |
 | H4 | Baixa latência | WebRTC P2P, prioridade de quadros (`contentHint=motion`), buffer mínimo em quem assiste |
-| H5 | Som do PC (opcional) | Caixa "Incluir o som do PC", com aviso de que isso também captura as vozes do Discord |
+| H5 | Som do PC (opcional) | Caixa "Incluir o som do PC", com aviso de que isso também captura as vozes do Discord; se o Windows recusar o som (saída 7.1), transmite só o vídeo e avisa como trocar para Estéreo |
 | H6 | Saber quem está vendo | Contador "N pessoas assistindo" |
 | H7 | Como quem assiste, vejo em tela cheia | A caixa "Assistir em tela cheia" (lembrada entre usos) abre direto em tela cheia; botão, tecla F e clique duplo alternam; ao fim da transmissão ou em erro, a tela cheia sai sozinha para mostrar a mensagem |
 
