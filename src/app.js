@@ -110,6 +110,14 @@ async function watch(event) {
   $('home-error').textContent = '';
   $('watch-status').textContent = 'Conectando…';
   show('watch');
+  const startFs = $('start-fullscreen').checked;
+  try {
+    localStorage.setItem('telao.fullscreen', startFs ? '1' : '');
+  } catch {
+    // storage unavailable: preference just isn't remembered
+  }
+  // Must run inside the submit gesture; the video shows black until the stream arrives.
+  if (startFs) $('remote').requestFullscreen().catch(() => {});
 
   const attempt = Symbol('watch');
   viewerPeer = attempt; // lets leave() during the await cancel this attempt
@@ -117,14 +125,14 @@ async function watch(event) {
   try {
     peer = await newPeer();
   } catch (err) {
-    if (viewerPeer === attempt) $('watch-status').textContent = `Não consegui conectar: ${err.message}`;
+    if (viewerPeer === attempt) endWatch(`Não consegui conectar: ${err.message}`);
     return;
   }
   if (viewerPeer !== attempt) return peer.destroy();
   viewerPeer = peer;
   peer.on('open', () => {
     const conn = peer.connect(Telao.peerIdFor(code));
-    conn.on('close', () => peer === viewerPeer && ($('watch-status').textContent = 'A transmissão terminou.'));
+    conn.on('close', () => peer === viewerPeer && endWatch('A transmissão terminou.'));
   });
   peer.on('call', (call) => {
     call.answer(); // receive-only
@@ -136,12 +144,25 @@ async function watch(event) {
       $('watch-status').textContent = 'Assistindo';
     });
   });
-  peer.on('error', (err) => ($('watch-status').textContent = Telao.errorMessage(err.type)));
+  // Once video flows, a signaling-server blip ('network') doesn't affect the P2P stream: keep watching.
+  peer.on('error', (err) => peer === viewerPeer && !$('remote').srcObject && endWatch(Telao.errorMessage(err.type)));
+}
+
+// Leave fullscreen so the viewer actually sees why the screen went black.
+function endWatch(message) {
+  $('watch-status').textContent = message;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else $('remote').requestFullscreen().catch(() => {});
 }
 
 function leave() {
   if (viewerPeer instanceof Peer) viewerPeer.destroy();
   viewerPeer = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('remote').srcObject = null;
   show('home');
 }
@@ -154,4 +175,16 @@ $('stop').addEventListener('click', stopBroadcast);
 $('copy').addEventListener('click', () => navigator.clipboard.writeText($('room-code').textContent));
 $('join-form').addEventListener('submit', watch);
 $('leave').addEventListener('click', leave);
-$('fullscreen').addEventListener('click', () => $('remote').requestFullscreen());
+$('fullscreen').addEventListener('click', toggleFullscreen);
+$('remote').addEventListener('dblclick', toggleFullscreen);
+document.addEventListener('keydown', (e) => {
+  if (!$('watch').hidden && (e.key === 'f' || e.key === 'F') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').textContent = document.fullscreenElement ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+});
+try {
+  $('start-fullscreen').checked = localStorage.getItem('telao.fullscreen') === '1';
+} catch {
+  // storage unavailable: default unchecked
+}

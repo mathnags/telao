@@ -24,6 +24,7 @@
           <form id="join-form">
             <label for="code">Código da transmissão</label>
             <input id="code" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
+            <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
             <button class="primary" type="submit">Assistir</button>
           </form>
         </section>
@@ -66,9 +67,10 @@
       <header class="bar">
         <button id="leave">Sair</button>
         <h2 id="watch-status">Conectando…</h2>
-        <button id="fullscreen">Tela cheia</button>
+        <button id="fullscreen" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo">Tela cheia (F)</button>
       </header>
-      <video id="remote" autoplay playsinline></video>
+      <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
+      <p class="muted small">Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc.</p>
     </main>
 
     <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>

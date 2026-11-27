@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção (lotes 1 e 2 concluídos). O `.exe` portátil está pronto para enviar aos amigos.
+**Fase atual:** 4 — Construção (lotes 1–3 concluídos). O `.exe` portátil está pronto, com tela cheia para quem assiste.
 **Atualizado em:** 2026-11-27
 
 ## Feito
@@ -10,6 +10,7 @@
 - Testes (T2): `npm test` passou 10/10 (código da sala, `Broadcaster`, ICE). O smoke e2e com PeerJS real passou e chegou a 1080p a ~56 fps em ~20 s.
 - Revisão: aprovado com ressalvas (`docs/revisoes/2026-11-27-lote1-mvp.md`). Os 4 itens importantes foram corrigidos.
 - Lote 2 (T3): `npm run dist` gera `dist/Telao-0.1.0-portable.exe` (~110 MB, sem instalação), conferido rodando. No `.exe`, o TURN opcional vai em `telao.env` ao lado do arquivo. Revisão: aprovado (`docs/revisoes/2026-11-27-lote2-exe.md`).
+- Lote 3 (T5): tela cheia para quem assiste. A caixa "Assistir em tela cheia" fica lembrada; botão, tecla F e clique duplo alternam; a tela cheia sai sozinha quando a transmissão acaba. Conferido no smoke e2e. Revisão: aprovado (`docs/revisoes/2026-11-27-lote3-tela-cheia.md`).
 
 ## Próximos passos
 - Mandar o `.exe` a um amigo (por Google Drive ou WeTransfer, porque passa do limite grátis do Discord) e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.

@@ -31,11 +31,28 @@ app.whenReady().then(async () => {
     console.log('room code:', code);
     await wait(1500); // let the host register its id with the signaling server
 
+    // userGesture=true: fullscreen needs a user activation, like the real click on "Assistir".
     await viewer.webContents.executeJavaScript(
       `document.getElementById('code').value = ${JSON.stringify(code.toUpperCase())};
+       document.getElementById('start-fullscreen').checked = true;
        document.getElementById('join-form').requestSubmit();`,
+      true,
     );
     const size = await until(viewer, "(v => v.videoWidth && `${v.videoWidth}x${v.videoHeight}`)(document.getElementById('remote'))");
+    const isFs = "document.fullscreenElement?.id === 'remote'";
+    await until(viewer, isFs, 5000);
+    const pressF = () => {
+      viewer.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F' });
+      viewer.webContents.sendInputEvent({ type: 'char', keyCode: 'f' });
+      viewer.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F' });
+    };
+    viewer.focus();
+    pressF();
+    await until(viewer, `!(${isFs})`, 5000);
+    await wait(500);
+    pressF();
+    await until(viewer, isFs, 5000);
+    console.log('fullscreen: opens with checkbox, F toggles off and on');
     const viewers = await until(host, "document.getElementById('viewers').textContent.includes('1 pessoa') && document.getElementById('viewers').textContent");
     console.log('viewer receiving video:', size, '| host shows:', viewers);
     await wait(8000); // WebRTC starts low and ramps up as bandwidth estimation settles
@@ -56,7 +73,8 @@ app.whenReady().then(async () => {
 
     await host.webContents.executeJavaScript("document.getElementById('stop').click()");
     await until(viewer, "document.getElementById('watch-status').textContent.includes('terminou')", 15000);
-    console.log('viewer saw end of broadcast');
+    await until(viewer, '!document.fullscreenElement', 5000);
+    console.log('viewer saw end of broadcast and left fullscreen');
     console.log('SMOKE OK');
     app.exit(0);
   } catch (err) {
