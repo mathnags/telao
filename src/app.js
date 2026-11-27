@@ -3,6 +3,8 @@ const $ = (id) => document.getElementById(id);
 const views = ['home', 'picker', 'live', 'watch'];
 const show = (name) => views.forEach((v) => ($(v).hidden = v !== name));
 const pretty = (code) => code.match(/.{1,4}/g).join('-');
+const setIcon = (button, id) => button.querySelector('use').setAttribute('href', `#${id}`);
+const setLabel = (button, text) => (button.querySelector('.label').textContent = text);
 
 // Per-device conveniences only; the app works the same if storage is unavailable.
 const pref = {
@@ -30,18 +32,43 @@ async function newPeer(id) {
   return id ? new Peer(id, { config }) : new Peer({ config });
 }
 
+// ---------- audio devices ----------
+// Fills a <select> with devices of one kind, keeping the first ("none"/"default") option and the saved choice.
+async function fillDevices(select, kind, saved, fallbackLabel) {
+  let devices = [];
+  try {
+    devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === kind && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  } catch (err) {
+    console.warn('could not list devices', err);
+  }
+  const keep = select.options[0];
+  select.replaceChildren(keep, ...devices.map((d, i) => new Option(d.label || `${fallbackLabel} ${i + 1}`, d.deviceId)));
+  select.value = devices.some((d) => d.deviceId === saved) ? saved : '';
+}
+const refreshDevices = () =>
+  Promise.all([
+    fillDevices($('mic'), 'audioinput', pref.get('mic', ''), 'Microfone'),
+    fillDevices($('sink'), 'audiooutput', pref.get('sink', ''), 'Saída'),
+  ]).then(() => applySink());
+
 // ---------- host ----------
-const AUDIO_LABEL = { none: 'sem som', window: 'som só da janela', system: 'som do PC inteiro' };
+const AUDIO_LABEL = { none: 'sem som', window: 'som só da janela', system: 'som do PC' };
 const audioMode = () => document.querySelector('input[name="audio"]:checked')?.value || 'none';
 let switching = false; // picker opened from "Trocar o que mostrar" while live
 let currentQuality = Telao.qualityFor();
 let audioCtx = null;
+const ctx = () => {
+  audioCtx ??= new AudioContext();
+  audioCtx.resume().catch(() => {});
+  return audioCtx;
+};
 
 async function openPicker() {
   $('home-error').textContent = '';
   $('picker-error').textContent = '';
   $('picker-title').textContent = switching ? 'Trocar o que você está mostrando' : 'O que você quer mostrar?';
   show('picker');
+  refreshDevices();
   const grid = $('sources');
   grid.replaceChildren();
   try {
@@ -64,16 +91,31 @@ async function openPicker() {
   }
 }
 
-// Every broadcast stream carries exactly one audio track (silent if there is no sound),
-// so switching sources can swap tracks without renegotiating with each friend.
-function withAudioTrack(stream) {
-  if (stream.getAudioTracks().length) return stream;
-  audioCtx ??= new AudioContext();
-  const [silent] = audioCtx.createMediaStreamDestination().stream.getAudioTracks();
-  return new MediaStream([...stream.getVideoTracks(), silent]);
+// What we hand to WebRTC always has one video and exactly one audio track (silent if needed),
+// so switching sources can swap tracks without renegotiating with each friend. When the mic is
+// on, its voice and the PC/window sound are mixed into that one track; the raw tracks feeding
+// the mix are kept on `stream.sources` so they can be released (mic light off) later.
+function buildOutgoing(video, audioTracks) {
+  if (audioTracks.length === 1) {
+    const out = new MediaStream([video, audioTracks[0]]);
+    out.sources = [];
+    return out;
+  }
+  const dest = ctx().createMediaStreamDestination();
+  for (const t of audioTracks) ctx().createMediaStreamSource(new MediaStream([t])).connect(dest);
+  const out = new MediaStream([video, ...dest.stream.getAudioTracks()]);
+  out.sources = audioTracks;
+  return out;
 }
+const releaseSources = (stream) => stream?.sources?.forEach((t) => t.stop());
+const releaseAll = (stream) => {
+  stream?.getTracks().forEach((t) => t.stop());
+  releaseSources(stream);
+};
 
 async function captureSource(source, mode, quality) {
+  // "Som do PC" can come from the default output only, or from every output (headset + speakers).
+  const mainMode = mode === 'system' && $('output-scope').value === 'all' ? 'system-all' : mode;
   const capture = async (m) => {
     await window.desktop.chooseSource(source.id, m);
     // restrictOwnAudio makes Chromium use Windows process loopback, which works with 7.1 outputs
@@ -85,7 +127,7 @@ async function captureSource(source, mode, quality) {
   let stream;
   let audioFailed = false;
   try {
-    stream = await capture(mode);
+    stream = await capture(mainMode);
   } catch (err) {
     // If Windows refuses the audio, share the video anyway (unless the user denied capture).
     if (mode === 'none' || err.name === 'NotAllowedError') throw err;
@@ -99,21 +141,52 @@ async function captureSource(source, mode, quality) {
   await video
     .applyConstraints({ width: { max: quality.width }, height: { max: quality.height }, frameRate: { max: quality.fps } })
     .catch((err) => console.warn('quality constraints not applied', err));
-  return { stream: withAudioTrack(stream), audioFailed };
+
+  const audio = stream.getAudioTracks();
+  let micFailed = false;
+  let micLabel = '';
+  const micId = $('mic').value;
+  if (micId) {
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: { exact: micId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      audio.push(...mic.getAudioTracks());
+      micLabel = $('mic').selectedOptions[0]?.textContent || 'microfone';
+    } catch (err) {
+      console.warn('microphone unavailable', err);
+      micFailed = true;
+    }
+  }
+  if (!audio.length) audio.push(...ctx().createMediaStreamDestination().stream.getAudioTracks()); // silent
+  try {
+    return { stream: buildOutgoing(video, audio), audioFailed, micFailed, micLabel };
+  } catch (err) {
+    [video, ...audio].forEach((t) => t.stop());
+    throw err;
+  }
 }
 
-function audioWarning(mode, audioFailed) {
-  if (!audioFailed) return '';
-  return mode === 'window'
-    ? 'Não consegui capturar o som dessa janela, então a transmissão está só com vídeo. Troque para "Todo o som do PC".'
-    : 'Não consegui capturar o som do PC, então a transmissão está só com vídeo. Tente trocar de novo; se não der, mudar a saída de áudio do Windows para Estéreo costuma resolver.';
+function captureWarning(mode, { audioFailed, micFailed }) {
+  const parts = [];
+  if (audioFailed) {
+    parts.push(
+      mode === 'window'
+        ? 'Não consegui capturar o som dessa janela: use "Trocar o que mostrar" e escolha "Som do PC".'
+        : 'Não consegui capturar o som do PC: tente trocar de novo; se não der, mudar a saída de áudio do Windows para Estéreo costuma resolver.',
+    );
+  }
+  if (micFailed) parts.push('Não consegui abrir o microfone escolhido (ele pode estar desconectado ou em uso).');
+  return parts.join(' ');
 }
 
-function showLive(source, mode, quality, audioFailed, stream) {
-  $('live-info').textContent = `${source.screen ? 'Tela inteira' : source.name} · ${quality.label} · ${AUDIO_LABEL[audioFailed ? 'none' : mode]}`;
-  $('preview').srcObject = stream;
-  $('live-error').textContent = audioWarning(mode, audioFailed);
-  const [video] = stream.getVideoTracks();
+function showLive(source, mode, quality, captured) {
+  const sound = captured.audioFailed ? 'sem som' : mode === 'system' && $('output-scope').value === 'all' ? 'som de todas as saídas' : AUDIO_LABEL[mode];
+  const mic = captured.micLabel ? ` · microfone: ${captured.micLabel}` : '';
+  $('live-info').textContent = `${source.screen ? 'Tela inteira' : source.name} · ${quality.label} · ${sound}${mic}`;
+  $('preview').srcObject = captured.stream;
+  $('live-error').textContent = captureWarning(mode, captured);
+  const [video] = captured.stream.getVideoTracks();
   // Shared window closed: stop only if it is still the source being broadcast.
   video.addEventListener('ended', () => broadcaster?.stream.getVideoTracks()[0] === video && stopBroadcast());
   show('live');
@@ -146,7 +219,7 @@ async function startBroadcast(source, mode) {
     captured = await captureSource(source, mode, quality);
     peer = await newPeer(Telao.peerIdFor(code));
   } catch (err) {
-    captured?.stream.getTracks().forEach((t) => t.stop());
+    releaseAll(captured?.stream);
     $('picker-error').textContent = `Não consegui começar a transmissão: ${err.message}`;
     return;
   }
@@ -157,7 +230,7 @@ async function startBroadcast(source, mode) {
   peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
   $('room-code').textContent = pretty(code);
   renderViewers([]);
-  showLive(source, mode, quality, captured.audioFailed, captured.stream);
+  showLive(source, mode, quality, captured);
 }
 
 // Same room, same friends: capture the new source and swap tracks on every connection.
@@ -170,27 +243,34 @@ async function switchSource(source, mode) {
     $('picker-error').textContent = `Não consegui trocar (${err.message}). A transmissão continua como estava.`;
     return;
   }
-  if (!broadcaster) return captured.stream.getTracks().forEach((t) => t.stop()); // stopped meanwhile
+  if (!broadcaster) return releaseAll(captured.stream); // stopped meanwhile
   switching = false;
   currentQuality = quality;
   const b = broadcaster; // stopBroadcast() may run while we await
+  const old = b.stream;
   await b.replaceStream(captured.stream);
+  releaseSources(old);
   if (broadcaster !== b) return;
   for (const call of b.calls.values()) applyBitrate(call.peerConnection);
-  showLive(source, mode, quality, captured.audioFailed, captured.stream);
+  showLive(source, mode, quality, captured);
 }
 
 function renderViewers(names) {
   const n = names.length;
-  $('viewers').textContent = n ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}` : 'Esperando alguém entrar…';
+  $('viewers').querySelector('span').textContent = n
+    ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}`
+    : 'Ninguém ainda. Manda o código no Discord.';
   fillNames($('viewer-list'), names);
 }
 
+// Only names that just arrived get the entrance animation; the rest stay put.
 function fillNames(list, names) {
+  const known = new Set([...list.children].map((li) => li.textContent));
   list.replaceChildren(
     ...names.map((name) => {
       const li = document.createElement('li');
       li.textContent = name; // never innerHTML: names come from other machines
+      if (known.has(name)) li.classList.add('stay');
       return li;
     }),
   );
@@ -217,7 +297,9 @@ function tuneSender(call) {
 }
 
 function stopBroadcast() {
+  const stream = broadcaster?.stream;
   broadcaster?.stop();
+  releaseSources(stream); // mic and raw capture behind the mix
   broadcaster = null;
   switching = false;
   $('preview').srcObject = null;
@@ -226,7 +308,31 @@ function stopBroadcast() {
   show('home');
 }
 
+let copiedTimer;
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText($('room-code').textContent);
+  } catch {
+    return; // clipboard refused: the code stays selectable (user-select: all)
+  }
+  const btn = $('copy');
+  setIcon(btn, 'i-check');
+  setLabel(btn, 'Copiado!');
+  btn.classList.add('copied');
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => {
+    setIcon(btn, 'i-copy');
+    setLabel(btn, 'Copiar');
+    btn.classList.remove('copied');
+  }, 1600);
+}
+
 // ---------- viewer ----------
+function setStatus(text, connecting = false) {
+  $('watch-status').textContent = text;
+  $('watch-status').classList.toggle('connecting', connecting);
+}
+
 async function watch(event) {
   event.preventDefault();
   const rawName = $('nickname').value.trim();
@@ -243,8 +349,9 @@ async function watch(event) {
   const name = Telao.sanitizeName(rawName);
   pref.set('nickname', name);
   $('home-error').textContent = '';
-  $('watch-status').textContent = 'Conectando…';
+  setStatus('Conectando…', true);
   show('watch');
+  refreshDevices();
   const startFs = $('start-fullscreen').checked;
   pref.set('fullscreen', startFs ? '1' : '');
   // Must run inside the submit gesture; the video shows black until the stream arrives.
@@ -276,7 +383,7 @@ async function watch(event) {
         if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; // lowest latency the browser allows
       }
       $('remote').srcObject = stream;
-      $('watch-status').textContent = 'Assistindo';
+      setStatus('Assistindo');
     });
   });
   // Once video flows, a signaling-server blip ('network') doesn't affect the P2P stream: keep watching.
@@ -284,7 +391,7 @@ async function watch(event) {
 }
 
 function renderAudience(names) {
-  $('audience-toggle').textContent = `Quem assiste (${names.length})`;
+  setLabel($('audience-toggle'), `Quem assiste (${names.length})`);
   fillNames($('audience-panel'), names);
 }
 
@@ -296,7 +403,7 @@ function toggleAudience(open = $('audience-panel').hidden) {
 
 // Leave fullscreen so the viewer actually sees why the screen went black.
 function endWatch(message) {
-  $('watch-status').textContent = message;
+  setStatus(message);
   renderAudience([]);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
@@ -319,10 +426,25 @@ function applyVolume() {
   const remote = $('remote');
   const level = Number($('volume').value);
   remote.volume = level / 100;
+  const silent = remote.muted || level === 0;
   $('mute').setAttribute('aria-pressed', String(remote.muted));
-  $('mute').textContent = remote.muted ? 'Som desligado' : 'Mudo';
+  setIcon($('mute'), silent ? 'i-volume-x' : 'i-volume');
   pref.set('volume', level);
   pref.set('muted', remote.muted ? '1' : '');
+}
+
+// Where the viewer hears the broadcast (headset vs speakers). '' = Windows default output.
+// The choice is saved only when the user makes it, so a headset that is unplugged today is
+// still preferred the next time it shows up.
+async function applySink(save = false) {
+  const id = $('sink').value;
+  try {
+    await $('remote').setSinkId(id);
+    if (save) pref.set('sink', id);
+  } catch (err) {
+    console.warn('could not switch output', err);
+    $('sink').value = $('remote').sinkId || '';
+  }
 }
 
 // ---------- wiring ----------
@@ -338,7 +460,7 @@ $('switch-source').addEventListener('click', () => {
 });
 $('audience-toggle').addEventListener('click', () => toggleAudience());
 $('stop').addEventListener('click', stopBroadcast);
-$('copy').addEventListener('click', () => navigator.clipboard.writeText($('room-code').textContent));
+$('copy').addEventListener('click', copyCode);
 $('join-form').addEventListener('submit', watch);
 $('leave').addEventListener('click', leave);
 $('fullscreen').addEventListener('click', toggleFullscreen);
@@ -351,11 +473,17 @@ $('mute').addEventListener('click', () => {
   $('remote').muted = !$('remote').muted;
   applyVolume();
 });
+$('sink').addEventListener('change', () => applySink(true));
+$('mic').addEventListener('change', () => pref.set('mic', $('mic').value));
+$('output-scope').addEventListener('change', () => pref.set('outputScope', $('output-scope').value));
+navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
 document.addEventListener('keydown', (e) => {
   if (!$('watch').hidden && (e.key === 'f' || e.key === 'F') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
 });
 document.addEventListener('fullscreenchange', () => {
-  $('fullscreen').textContent = document.fullscreenElement ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+  const fs = Boolean(document.fullscreenElement);
+  setLabel($('fullscreen'), fs ? 'Sair da tela cheia (F)' : 'Tela cheia (F)');
+  setIcon($('fullscreen'), fs ? 'i-minimize' : 'i-maximize');
 });
 
 for (const [key, q] of Object.entries(Telao.QUALITY)) $('quality').add(new Option(q.label, key));
@@ -363,10 +491,19 @@ $('quality').value = Object.hasOwn(Telao.QUALITY, pref.get('quality', '')) ? pre
 $('quality').addEventListener('change', () => pref.set('quality', $('quality').value));
 const savedAudio = pref.get('audio', 'none');
 if (Object.hasOwn(AUDIO_LABEL, savedAudio)) document.querySelector(`input[name="audio"][value="${savedAudio}"]`).checked = true;
-document.querySelectorAll('input[name="audio"]').forEach((r) => r.addEventListener('change', () => pref.set('audio', audioMode())));
+const syncScope = () => ($('output-scope').disabled = audioMode() !== 'system');
+document.querySelectorAll('input[name="audio"]').forEach((r) =>
+  r.addEventListener('change', () => {
+    pref.set('audio', audioMode());
+    syncScope();
+  }),
+);
+$('output-scope').value = pref.get('outputScope', 'default') === 'all' ? 'all' : 'default';
+syncScope();
 $('nickname').value = pref.get('nickname', '');
 toggleAudience(pref.get('audience', '1') === '1');
 $('start-fullscreen').checked = pref.get('fullscreen', '') === '1';
 $('volume').value = pref.get('volume', '100');
 $('remote').muted = pref.get('muted', '') === '1';
 applyVolume();
+refreshDevices();

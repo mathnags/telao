@@ -23,13 +23,16 @@ const js = (win, code, gesture = false) =>
   });
 
 // Opens the picker on the host, sets audio mode + quality, clicks the source matching `selector`.
-async function startHost(host, { audio, quality, selector }) {
+async function startHost(host, { audio, quality, selector, scope = 'default', mic = false }) {
   await js(host, "document.getElementById('go-host').click()");
   await until(host, `Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+  if (mic) await until(host, "document.getElementById('mic').options.length > 1", 5000).catch(() => console.warn('WARNING: no microphone found, mic mix not tested'));
   await js(
     host,
     `document.querySelector('input[name="audio"][value="${audio}"]').checked = true;
      document.getElementById('quality').value = '${quality}';
+     document.getElementById('output-scope').value = '${scope}';
+     if (${mic}) { const m = document.getElementById('mic'); m.value = m.options[1]?.value ?? ''; m.dispatchEvent(new Event('change')); }
      document.querySelector(${JSON.stringify(selector)}).click();`,
   );
   return until(host, "!document.getElementById('live').hidden && document.getElementById('preview').srcObject && document.getElementById('room-code').textContent");
@@ -79,7 +82,10 @@ app.whenReady().then(async () => {
     // ---- phase 1: whole screen, whole-PC audio (regression: 7.1 headsets used to fail), 720p30 ----
     // SMOKE_QUALITY=auto (with SMOKE_STATS=1) checks how the auto mode ramps up instead of the 720p30 cap.
     const q1 = process.env.SMOKE_QUALITY || '720p30';
-    const code = await startHost(host, { audio: 'system', quality: q1, selector: '.source[data-screen]' });
+    const code = await startHost(host, { audio: 'system', quality: q1, selector: '.source[data-screen]', scope: 'all', mic: true });
+    const mixed = await js(host, "(() => { const s = broadcaster.stream; window.smokeSources = s.sources; return s.getAudioTracks().length + ' audio track, mixed from ' + s.sources.length + ' sources: ' + s.sources.map((t) => t.label || t.kind).join(' + '); })()");
+    if (!(await js(host, "document.getElementById('live-info').textContent.includes('todas as saídas')"))) throw new Error('all-outputs scope not applied');
+    console.log('host audio:', mixed);
     const audio = await hostAudio(host);
     requireAudio('system audio', audio);
     const captured = await js(host, "(s => `${s.width}x${s.height}@${Math.round(s.frameRate)}`)(document.getElementById('preview').srcObject.getVideoTracks()[0].getSettings())");
@@ -135,8 +141,14 @@ app.whenReady().then(async () => {
     const viewerPeerId = await js(viewer, 'viewerPeer.id');
     await js(host, "document.getElementById('switch-source').click()");
     await until(host, "!document.getElementById('picker').hidden && document.getElementById('picker-title').textContent.includes('Trocar') && Boolean(document.querySelector('.source:not([data-screen])'))");
-    await js(host, "document.querySelector('input[value=none]').checked = true; document.querySelector('.source:not([data-screen])').click()");
+    await until(host, "document.getElementById('mic').value !== ''", 5000).catch(() => console.warn('WARNING: mic choice not remembered on reopen'));
+    // Default output ("loopback", the 7.1 regression path) + mic, so the switched stream is a real mix.
+    await js(host, "document.querySelector('input[value=system]').checked = true; document.getElementById('output-scope').value = 'default'; document.querySelector('.source:not([data-screen])').click()");
     const info = await until(host, "!document.getElementById('live').hidden && !document.getElementById('live-info').textContent.startsWith('Tela inteira') && document.getElementById('live-info').textContent");
+    const phase1Leaked = await js(host, "(window.smokeSources || []).filter((t) => t.readyState !== 'ended').length");
+    if (phase1Leaked) throw new Error(phase1Leaked + ' source(s) of the previous capture still live after the switch');
+    const switchedMix = await js(host, "(() => { window.smokeSources = broadcaster.stream.sources; return broadcaster.stream.sources.map((t) => t.label || t.kind).join(' + '); })()");
+    console.log('after switch, previous capture released; new mix:', switchedMix || '(single track)');
     const before = await js(viewer, frames);
     await wait(2000);
     const after = await js(viewer, frames);
@@ -154,6 +166,16 @@ app.whenReady().then(async () => {
     await until(viewer, "document.getElementById('watch-status').textContent.includes('terminou')", 15000);
     if (autoFs) await until(viewer, '!document.fullscreenElement', 5000);
     console.log('viewer saw end of broadcast' + (autoFs ? ' and left fullscreen' : ''));
+
+    // The live mix (default output + mic) is released when the broadcast stops (mic light off).
+    const leaked = await js(host, "(window.smokeSources || []).filter((t) => t.readyState !== 'ended').length");
+    if (leaked) throw new Error(leaked + ' capture source(s) still live after stop');
+    console.log('all capture sources released after stop');
+
+    // Viewer picks where the broadcast plays (headset vs speakers).
+    const sink = await js(viewer, "(async () => { const s = document.getElementById('sink'); if (s.options.length < 2) return 'no extra output'; s.value = s.options[1].value; s.dispatchEvent(new Event('change')); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('remote').sinkId === s.value ? 'sink set to ' + s.options[1].textContent : 'SINK NOT APPLIED'; })()");
+    if (sink === 'SINK NOT APPLIED') throw new Error(sink);
+    console.log('viewer output:', sink);
 
     // Volume slider and mute drive the <video> element.
     const vol = await js(

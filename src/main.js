@@ -18,19 +18,21 @@ for (const file of envFiles) {
 }
 
 let sources = [];
-let chosen = null; // { id, audio: undefined | 'loopback' | 'applicationLoopback:<pid>' }
+let chosen = null; // { id, audio: undefined | 'loopback' | 'loopbackAllDevices' | 'applicationLoopback:<pid>' }
 
 ipcMain.handle('list-sources', async () => {
   sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
   return sources.map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL(), screen: s.id.startsWith('screen:') }));
 });
 
-// audioMode: 'none' | 'system' (whole PC) | 'window' (only the chosen window's process, e.g. the game).
+// audioMode: 'none' | 'system' (default output) | 'system-all' (every output) | 'window' (only the chosen window's process).
 ipcMain.handle('choose-source', async (_e, id, audioMode) => {
   if (!sources.some((s) => s.id === id)) throw new Error('unknown source');
-  if (!['none', 'system', 'window'].includes(audioMode)) throw new Error('unknown audio mode');
+  if (!['none', 'system', 'system-all', 'window'].includes(audioMode)) throw new Error('unknown audio mode');
   let audio;
   if (audioMode === 'system') audio = 'loopback';
+  // Chromium can't loop back one chosen output device (tested: "loopback:<id>" fails); all outputs is the option.
+  if (audioMode === 'system-all') audio = 'loopbackAllDevices';
   // Undocumented in Electron's typings (Chromium device id for process loopback): Electron is pinned
   // to an exact version in package.json; re-check "only the window's audio" before any Electron upgrade.
   if (audioMode === 'window') audio = `applicationLoopback:${await pidForWindow(id)}`;

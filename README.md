@@ -25,6 +25,12 @@ npm start
 
 Funciona também com headset em 7.1/surround. Se o Windows recusar o som, a transmissão segue só com vídeo e o app avisa.
 
+**Microfone:** se quiser, escolha um microfone ao transmitir; sua voz vai junto com o som do jogo/PC (útil para quem não está no Discord).
+
+**De qual saída:** no "Som do PC", escolha entre a saída padrão do Windows ou todas as saídas (fone e caixas juntos). Escolher um aparelho específico não é possível no Chromium.
+
+**Onde o som toca (quem assiste):** no topo da tela de assistir, escolha o fone ou a caixa de som.
+
 **Qualidade:** o padrão é **Automático**, que ajusta resolução e fps à sua internet. Se preferir travar, escolha 1080p60, 1080p30, 720p60, 720p30 ou 480p30.
 
 **Trocar o que mostrar:** durante a transmissão, use "Trocar o que mostrar" para ir de uma janela para a tela inteira (ou outra janela, ou mudar o som e a qualidade). Ninguém cai, e o código continua o mesmo.

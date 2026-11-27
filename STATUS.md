@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção. v0.3.0 publicada em 2026-11-27 (https://github.com/mathnags/telao/releases/latest), autorizada pelo fundador.
+**Fase atual:** 4 — Construção. v0.3.0 publicada; v0.4 (lote 8) pronta localmente, aguardando autorização para publicar.
 **Atualizado em:** 2026-11-27
 
 ## Feito
@@ -15,6 +15,7 @@
 - Lote 5: o som do PC agora funciona com o headset em 7.1. O app pede `restrictOwnAudio`, e o Chromium passa a usar o process loopback do Windows, que não depende do formato do dispositivo. Pico medido de 0,19 RMS com som tocando, e quem assiste recebe a faixa de áudio. Revisão: aprovado (`docs/revisoes/2026-11-27-lote5-audio-71.md`).
 - Lote 6 (v0.2): som só da janela (process loopback do processo da janela; Discord fora), apelido obrigatório + lista de quem assiste no host, vídeo maior sem tela cheia (sem rolagem, 76–89% da altura), volume/Mudo para quem assiste, presets de qualidade (1080p60 … 480p30). `npm test` 14/14; smoke 3/3 cobrindo todos os itens. Revisão: `docs/revisoes/2026-11-27-lote6-v02.md`.
 - Lote 7 (v0.3): trocar o que mostrar ao vivo, sem derrubar ninguém (`replaceTrack`; toda transmissão leva uma faixa de áudio, silenciosa se preciso), qualidade Automática como padrão e lista de quem assiste visível para todos (painel recolhível). `npm test` 19/19; o smoke prova a troca (o vídeo de quem assiste muda para a proporção da nova fonte, na mesma conexão). Revisão: `docs/revisoes/2026-11-27-lote7-v03.md`.
+- Lote 8 (v0.4): novo visual com a skill impeccable (tese "o telão da sala", ícones SVG inline, fonte de título local de 22 KB, detector limpo) + áudio: microfone misturado ao som (liberado ao parar/trocar), captura da saída padrão ou de todas as saídas (dispositivo específico não suportado pelo Chromium, testado) e escolha da saída de quem assiste. `npm test` 20/20; o smoke cobre a mistura, a liberação do mic e o sinkId. Revisão: `docs/revisoes/2026-11-27-lote8-v04.md`.
 
 - Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`; a `v0.1.1` inclui a correção do som em headsets 7.1.
 

@@ -9,3 +9,4 @@
 | T5 | Tela cheia para quem assiste (H7) | COO | H7 | T1 | — | feito |
 | T6 | v0.2: som só da janela, apelidos e lista, vídeo maior, volume, qualidade | COO | H8–H12 | T1 | — | feito |
 | T7 | v0.3: trocar fonte ao vivo, qualidade automática, lista visível para todos | COO | H13–H15 | T6 | — | feito |
+| T8 | v0.4: novo visual (impeccable) + microfone, saída capturada e saída de quem assiste | COO | H16–H19 | T7 | — | feito |

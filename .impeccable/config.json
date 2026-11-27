@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "src/index.html"
+        ],
+        "createdAt": "2026-11-27T22:33:27.327Z",
+        "reason": "COO: the only pulse is the on-air dot, shown only while the broadcast is actually live (genuinely live state)"
+      }
+    ]
+  }
+}

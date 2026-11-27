@@ -10,24 +10,57 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <!-- One stroke icon set, drawn inline: no icon font, no requests. -->
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-cast" viewBox="0 0 24 24"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" /><path d="M2 12a9 9 0 0 1 8 8" /><path d="M2 16a5 5 0 0 1 4 4" /><path d="M2 20h.01" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /></symbol>
+      <symbol id="i-switch" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M19 5a10 10 0 0 1 0 14" /></symbol>
+      <symbol id="i-volume-x" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="m22 9-6 6" /><path d="m16 9 6 6" /></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
+      <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></symbol>
+      <symbol id="i-leave" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8" /><path d="M12 17v4" /></symbol>
+      <symbol id="i-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M2 9h20" /><path d="M6 6.5h.01" /><path d="M9 6.5h.01" /></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></symbol>
+      <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" /><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" /></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
+    </svg>
+
     <main id="home" class="view">
-      <h1>Telão</h1>
-      <p class="muted">Mostre sua tela para os amigos. A conversa continua no Discord.</p>
-      <div class="cards">
-        <section class="card">
-          <h2>Transmitir</h2>
-          <p class="muted">Escolha uma tela ou janela e mande o código para a galera.</p>
-          <button id="go-host" class="primary">Escolher o que mostrar</button>
+      <header class="brand">
+        <svg class="logo" viewBox="0 0 48 40" aria-hidden="true">
+          <rect class="logo-screen" x="3" y="3" width="42" height="27" rx="5" />
+          <path class="logo-stand" d="M17 37h14M24 30v7" />
+          <circle class="logo-dot" cx="37" cy="10" r="3" />
+        </svg>
+        <div>
+          <h1>Telão</h1>
+          <p class="muted">A sua tela no telão da galera. A conversa continua no Discord.</p>
+        </div>
+      </header>
+      <div class="home-grid">
+        <section class="panel host-panel" aria-labelledby="host-title">
+          <div class="screen-art" aria-hidden="true"><svg aria-hidden="true" focusable="false" class="icon icon-xl"><use href="#i-cast" /></svg></div>
+          <h2 id="host-title">Transmitir</h2>
+          <p class="muted">Escolha uma tela ou janela, mande o código no Discord e pronto.</p>
+          <button id="go-host" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Escolher o que mostrar</button>
         </section>
-        <section class="card">
-          <h2>Assistir</h2>
+        <section class="panel" aria-labelledby="watch-title">
+          <h2 id="watch-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Assistir</h2>
           <form id="join-form">
             <label for="nickname">Seu apelido</label>
             <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />
             <label for="code">Código da transmissão</label>
-            <input id="code" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
+            <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
             <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
-            <button class="primary" type="submit">Assistir</button>
+            <button class="primary" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Assistir</button>
           </form>
         </section>
       </div>
@@ -36,24 +69,37 @@
 
     <main id="picker" class="view" hidden>
       <header class="bar">
-        <button id="picker-back">Voltar</button>
+        <button id="picker-back" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-back" /></svg>Voltar</button>
         <h2 id="picker-title">O que você quer mostrar?</h2>
-        <button id="picker-refresh">Atualizar lista</button>
+        <button id="picker-refresh" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-refresh" /></svg>Atualizar lista</button>
       </header>
       <div class="options">
         <fieldset>
-          <legend>Som</legend>
+          <legend><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Som</legend>
           <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
           <label class="check"><input type="radio" name="audio" value="window" /> Só o som da janela escolhida (ex.: só o jogo)</label>
-          <label class="check"><input type="radio" name="audio" value="system" /> Todo o som do PC (inclui o Discord)</label>
+          <label class="check"><input type="radio" name="audio" value="system" /> Som do PC (inclui o Discord)</label>
+          <label class="sub" for="output-scope">
+            De qual saída
+            <select id="output-scope">
+              <option value="default">Saída padrão do Windows</option>
+              <option value="all">Todas as saídas (fone e caixas)</option>
+            </select>
+          </label>
         </fieldset>
-        <label class="select">
-          Qualidade
-          <select id="quality"></select>
-        </label>
+        <div class="option-stack">
+          <label class="select" for="mic">
+            <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-mic" /></svg>Microfone</span>
+            <select id="mic"><option value="">Nenhum</option></select>
+          </label>
+          <label class="select" for="quality">
+            <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-gauge" /></svg>Qualidade</span>
+            <select id="quality"></select>
+          </label>
+        </div>
       </div>
       <p class="muted small">
-        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Todo o som do PC"). No som do PC inteiro, as vozes do Discord também vão, e seus amigos podem se ouvir em eco.
+        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Som do PC"). No som do PC, as vozes do Discord também vão e a galera pode ouvir eco.
         No VALORANT, use o modo "Janela em tela cheia"; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
       </p>
       <div id="sources" class="grid"></div>
@@ -62,19 +108,19 @@
 
     <main id="live" class="view" hidden>
       <header class="bar">
-        <span class="dot" aria-hidden="true"></span>
-        <h2>Ao vivo</h2>
-        <button id="switch-source">Trocar o que mostrar</button>
-        <button id="stop" class="danger">Parar transmissão</button>
+        <span class="on-air"><span class="dot" aria-hidden="true"></span>No ar</span>
+        <span class="spacer"></span>
+        <button id="switch-source" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
+        <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar transmissão</button>
       </header>
-      <div class="share">
-        <span class="muted">Código para os amigos</span>
+      <section class="ticket" aria-label="Código para os amigos">
+        <span class="muted">Código para a galera</span>
         <output id="room-code" class="code"></output>
-        <button id="copy">Copiar</button>
-        <span id="live-info" class="muted"></span>
-      </div>
+        <button id="copy" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar</span></button>
+      </section>
+      <p id="live-info" class="muted small"></p>
       <section class="audience" aria-live="polite">
-        <p id="viewers" class="muted">Esperando alguém entrar…</p>
+        <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém ainda. Manda o código no Discord.</span></p>
         <ul id="viewer-list"></ul>
       </section>
       <video id="preview" muted autoplay playsinline></video>
@@ -83,14 +129,16 @@
 
     <main id="watch" class="view wide" hidden>
       <header class="bar">
-        <button id="leave">Sair</button>
-        <h2 id="watch-status">Conectando…</h2>
-        <button id="audience-toggle" aria-expanded="true" aria-controls="audience-panel">Quem assiste (0)</button>
-        <button id="mute" aria-pressed="false">Mudo</button>
-        <label class="volume">
-          <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
+        <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg>Sair</button>
+        <h2 id="watch-status" class="status">Conectando…</h2>
+        <button id="audience-toggle" class="ghost" aria-expanded="true" aria-controls="audience-panel"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span class="label">Quem assiste (0)</span></button>
+        <label class="sink" for="sink" title="Onde o som da transmissão toca">
+          <svg aria-hidden="true" focusable="false" class="icon"><use href="#i-headphones" /></svg><span class="sr-only">Saída de som</span>
+          <select id="sink"><option value="">Saída padrão</option></select>
         </label>
-        <button id="fullscreen" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo">Tela cheia (F)</button>
+        <button id="mute" class="ghost icon-only" aria-pressed="false" aria-label="Mudo" title="Mudo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg></button>
+        <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
+        <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
       </header>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
