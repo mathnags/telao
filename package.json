@@ -8,7 +8,7 @@
     "start": "electron .",
     "test": "node --test",
     "smoke": "electron scripts/smoke.js",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis"
   },
   "license": "UNLICENSED",
   "author": "Telão",
@@ -20,17 +20,28 @@
       "package.json"
     ],
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "signAndEditExecutable": false
-    },
-    "portable": {
-      "artifactName": "Telao-${version}-portable.exe"
     },
     "directories": {
       "output": "dist"
-    }
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Telao-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mathnags",
+        "repo": "telao"
+      }
+    ]
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "peerjs": "^1.5.5"
   },
   "devDependencies": {

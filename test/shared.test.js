@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX } = require('../src/shared');
+const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX } = require('../src/shared');
 const { windowHandleFrom } = require('../src/winaudio');
 const { buildIceServers } = require('../src/ice');
 
@@ -61,9 +61,10 @@ function setup() {
   const stream = fakeStream();
   const counts = [];
   const tuned = [];
-  const b = new Broadcaster(peer, stream, { onViewers: (n) => counts.push(n), onCall: (c) => tuned.push(c) });
+  const entries = [];
+  const b = new Broadcaster(peer, stream, { onViewers: (n, e) => { counts.push(n); entries.push(e); }, onCall: (c) => tuned.push(c), kickCloseDelayMs: 0 });
   const join = (id, name) => { const conn = new FakeConn(id, name === undefined ? undefined : { name }); peer.emit('connection', conn); conn.emit('open'); return conn; };
-  return { peer, stream, counts, tuned, b, join };
+  return { peer, stream, counts, entries, tuned, b, join };
 }
 
 test('each viewer that opens a connection gets called with the stream and tuned', () => {
@@ -239,4 +240,36 @@ test('parseViewersMessage accepts only the expected shape and sanitizes names', 
   assert.equal(parseViewersMessage('viewers'), null);
   assert.equal(parseViewersMessage(null), null);
   assert.equal(parseViewersMessage({ type: 'viewers', names: Array(500).fill('x') }).length, MAX_LISTED);
+});
+
+test('host can kick a viewer: they are told, their video is cut, everyone else sees the new list', async () => {
+  const { peer, b, entries, join } = setup();
+  const ana = join('v1', 'Ana');
+  const beto = join('v2', 'Beto');
+  assert.deepEqual(entries.at(-1), [{ id: 'v1', name: 'Ana' }, { id: 'v2', name: 'Beto' }]);
+  assert.equal(b.kick('v1'), true);
+  assert.deepEqual(ana.sent.at(-1), { type: 'kicked' });
+  assert.ok(peer.calls[0].closed);
+  assert.deepEqual(b.viewerNames, ['Beto']);
+  assert.deepEqual(beto.sent.at(-1), { type: 'viewers', names: ['Beto'] });
+  assert.ok(!ana.closed); // the channel closes a moment later, so the message gets there
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(ana.closed);
+  assert.equal(b.kick('v1'), false); // already gone
+  assert.equal(b.kick('nobody'), false);
+});
+
+test('kicking someone whose channel already broke still removes them', () => {
+  const { b, join } = setup();
+  const ana = join('v1', 'Ana');
+  ana.send = () => { throw new Error('closed'); };
+  assert.equal(b.kick('v1'), true);
+  assert.deepEqual(b.viewerNames, []);
+});
+
+test('isKickedMessage recognizes only the kick notice', () => {
+  assert.ok(isKickedMessage({ type: 'kicked' }));
+  assert.ok(!isKickedMessage({ type: 'viewers', names: [] }));
+  assert.ok(!isKickedMessage(null));
+  assert.ok(!isKickedMessage('kicked'));
 });

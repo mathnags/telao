@@ -27,6 +27,8 @@
   accent-color: var(--glow);
 }
 * { box-sizing: border-box; }
+/* `hidden` always wins over a component's own display (the update banner is display:flex). */
+[hidden] { display: none !important; }
 html { scrollbar-color: var(--line-strong) var(--bg); }
 body {
   margin: 0;
@@ -163,7 +165,10 @@ legend { color: var(--muted); padding: 0 6px; display: flex; align-items: center
 #viewers { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .audience ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 4px; }
 .audience li, .audience-panel li { animation: arrive 420ms var(--ease-out); }
-.audience li { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; }
+.audience li { display: inline-flex; align-items: center; gap: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 12px; }
+.kick { padding: 3px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.kick .icon { width: 14px; height: 14px; }
+.kick:hover { background: rgb(198 47 47 / 25%); color: #fff; }
 .audience li.stay, .audience-panel li.stay { animation: none; }
 @keyframes arrive { from { opacity: 0.35; transform: translateY(3px); } }
 video { width: 100%; max-height: 66vh; background: #000; border-radius: 12px; margin-top: 12px; display: block; }
@@ -196,3 +201,12 @@ video { width: 100%; max-height: 66vh; background: #000; border-radius: 12px; ma
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* Update ready: a quiet card in the corner; the user decides when to restart. */
+.update-banner {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10; display: flex; align-items: center; gap: 10px;
+  max-width: min(520px, calc(100vw - 32px)); padding: 10px 10px 10px 14px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid #4a3d20; color: var(--text);
+  box-shadow: 0 16px 32px -16px rgb(0 0 0 / 85%); animation: arrive 420ms var(--ease-out);
+}
+.update-banner > .icon { color: var(--glow); }
+.update-banner span { flex: 1; }

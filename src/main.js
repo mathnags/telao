@@ -1,12 +1,14 @@
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, session, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { buildIceServers } = require('./ice');
 const { pidForWindow } = require('./winaudio');
 
-// .env next to the app (dev: project root; portable .exe: its folder, not the temp unpack dir). Optional.
-// Packaged: own file name, since the .exe often sits in Downloads next to unrelated .env files.
+// Optional TURN config. Dev: .env in the project root. Installed app: telao.env in the app's data
+// folder (%APPDATA%\Telao, easy to reach and kept across updates) or next to the .exe.
+// Own file name, so an unrelated .env never gets loaded.
 const envFiles = app.isPackaged
-  ? [process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(process.execPath)].filter(Boolean).map((d) => path.join(d, 'telao.env'))
+  ? [app.getPath('userData'), path.dirname(process.execPath)].map((d) => path.join(d, 'telao.env'))
   : [path.join(process.cwd(), '.env')];
 for (const file of envFiles) {
   try {
@@ -41,8 +43,29 @@ ipcMain.handle('choose-source', async (_e, id, audioMode) => {
 
 ipcMain.handle('ice-servers', () => buildIceServers());
 
+// ---------- updates ----------
+// The installed app checks GitHub Releases (latest.yml) on start, downloads in the background and
+// asks the user to restart. Unsigned builds: electron-updater only checks the hash from latest.yml.
+let mainWindow = null;
+function setupUpdates() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true; // ignored the prompt? it installs next time the app closes
+  autoUpdater.on('update-downloaded', (info) => {
+    updateReady = true;
+    mainWindow?.webContents.send('update-ready', String(info.version));
+  });
+  autoUpdater.on('error', (err) => console.warn('update check failed:', err.message)); // offline etc.: just keep running
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+let updateReady = false;
+// Silent installer, then relaunch. Refuse (instead of hanging) if nothing was downloaded.
+ipcMain.handle('install-update', () => {
+  if (!updateReady) throw new Error('no update downloaded');
+  autoUpdater.quitAndInstall(true, true);
+});
+
 function createWindow() {
-  const win = new BrowserWindow({
+  const win = (mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 720,
@@ -51,7 +74,7 @@ function createWindow() {
     title: 'Telão',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
-  });
+  }));
   win.loadFile(path.join(__dirname, 'index.html'));
   // Links (none expected) never open inside the app.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -71,6 +94,8 @@ app.whenReady().then(() => {
     dialog.showErrorBox('Telão — configuração inválida', err.message);
   }
   createWindow();
+  // Only real installs update themselves (forceDevUpdateConfig lets the update test run unpackaged).
+  if (app.isPackaged || autoUpdater.forceDevUpdateConfig) mainWindow.webContents.once('did-finish-load', setupUpdates);
 });
 
 app.on('window-all-closed', () => app.quit());

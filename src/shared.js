@@ -43,6 +43,8 @@
 
   const MAX_LISTED = 50;
   // Viewer side: the host's viewer list arrives over the data channel; accept only the expected shape.
+  const isKickedMessage = (data) => Boolean(data) && data.type === 'kicked';
+
   function parseViewersMessage(data) {
     if (!data || data.type !== 'viewers' || !Array.isArray(data.names)) return null;
     return data.names.slice(0, MAX_LISTED).map(sanitizeName);
@@ -51,7 +53,9 @@
 
   // Host side: every viewer opens a data connection; the host answers by calling it with the stream.
   class Broadcaster {
-    constructor(peer, stream, { onViewers = () => {}, onCall = () => {} } = {}) {
+    // kickCloseDelayMs: give the "you were removed" message time to reach the viewer before closing.
+    constructor(peer, stream, { onViewers = () => {}, onCall = () => {}, kickCloseDelayMs = 500 } = {}) {
+      this.kickCloseDelayMs = kickCloseDelayMs;
       this.peer = peer;
       this.stream = stream;
       this.onViewers = onViewers;
@@ -69,6 +73,30 @@
 
     get viewerNames() {
       return [...this.names.values()];
+    }
+
+    // [{ id, name }] for the host UI (the id is what kick() takes).
+    get viewerEntries() {
+      return [...this.names].map(([id, name]) => ({ id, name }));
+    }
+
+    // Host removes a viewer: tell them, cut the video now, close the channel shortly after.
+    kick(peerId) {
+      const call = this.calls.get(peerId);
+      const conn = this.conns.get(peerId);
+      if (!call) return false;
+      try {
+        conn?.send({ type: 'kicked' });
+      } catch {
+        // already closing: removing them is what matters
+      }
+      this.calls.delete(peerId);
+      this.names.delete(peerId);
+      this.conns.delete(peerId);
+      call.close();
+      this.#changed();
+      setTimeout(() => conn?.close(), this.kickCloseDelayMs);
+      return true;
     }
 
     #accept(conn) {
@@ -98,7 +126,7 @@
     // Everyone (host UI and every viewer) sees who is watching.
     #changed() {
       const names = this.viewerNames;
-      this.onViewers(names);
+      this.onViewers(names, this.viewerEntries);
       for (const conn of this.conns.values()) {
         try {
           conn.send({ type: 'viewers', names });
@@ -134,7 +162,7 @@
       this.conns.clear();
       this.stream.getTracks().forEach((t) => t.stop());
       this.peer.destroy();
-      this.onViewers([]);
+      this.onViewers([], []);
     }
   }
 
@@ -155,6 +183,7 @@
     DEFAULT_QUALITY,
     qualityFor,
     parseViewersMessage,
+    isKickedMessage,
     MAX_LISTED,
     Broadcaster,
     errorMessage,

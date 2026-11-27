@@ -24,6 +24,8 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H17 | Como quem transmite, incluo meu microfone | Escolho um microfone (ou nenhum); a voz entra misturada ao som da janela/PC; o microfone é liberado ao parar ou trocar; se falhar, transmite sem ele e avisa |
 | H18 | Como quem transmite, escolho de qual saída capturar | "Saída padrão do Windows" ou "Todas as saídas (fone e caixas)"; um dispositivo específico não é suportado pelo Chromium (testado) |
 | H19 | Como quem assiste, escolho onde o som toca | Lista de saídas (fone, caixas), lembrada entre usos; se o dispositivo sumir, volta para a padrão |
+| H20 | O app se atualiza sozinho | Instalador por usuário (sem administrador); ao abrir, o app confere a última versão no GitHub, baixa em segundo plano e mostra "Reiniciar e atualizar" (ou instala ao fechar); offline, segue funcionando |
+| H21 | Como quem transmite, expulso alguém da sala | Botão × em cada nome da lista; a pessoa perde o vídeo na hora e vê "Você foi removido da sala…"; a lista atualiza para todos; sem banimento (pode reentrar com o código) |
 
 **Fora do escopo:** chat, voz, contas/login, gravação, link pelo navegador (fica para depois, ver ADR 0001), instalador assinado.
 

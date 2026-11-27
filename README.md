@@ -2,10 +2,14 @@
 
 Compartilhe sua tela com os amigos com pouco atraso (WebRTC). Não tem chat nem voz, porque a conversa fica no Discord.
 
-## Baixar
-Baixe o `.exe` mais recente em **https://github.com/mathnags/telao/releases/latest** (arquivo `Telao-X.Y.Z-portable.exe`, ~110 MB). Não precisa instalar: é só dar dois cliques.
+## Baixar e instalar
+Baixe o **`Telao-Setup-X.Y.Z.exe`** em **https://github.com/mathnags/telao/releases/latest** e dê dois cliques. A instalação é só para o seu usuário, sem pedir administrador, e cria um atalho.
 
-O `.exe` não é assinado, então o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações** → **Executar assim mesmo**.
+O instalador não é assinado, então o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações** → **Executar assim mesmo**. Isso só acontece na instalação.
+
+**Atualizações são automáticas.** Ao abrir, o Telão confere se há versão nova, baixa em segundo plano e mostra "Reiniciar e atualizar". Se você clicar em "Depois", ele instala quando você fechar o app.
+
+Quem ainda usa o `.exe` portátil (v0.4 ou anterior) precisa baixar o instalador uma vez. Depois disso, não precisa mais.
 
 ## Rodar a partir do código (Windows)
 ```powershell
@@ -35,17 +39,17 @@ Funciona também com headset em 7.1/surround. Se o Windows recusar o som, a tran
 
 **Trocar o que mostrar:** durante a transmissão, use "Trocar o que mostrar" para ir de uma janela para a tela inteira (ou outra janela, ou mudar o som e a qualidade). Ninguém cai, e o código continua o mesmo.
 
-**Quem está assistindo:** cada amigo informa um apelido ao entrar. Você vê a lista na tela "Ao vivo", e os amigos a veem no botão "Quem assiste", que abre e fecha.
+**Quem está assistindo:** cada amigo informa um apelido ao entrar. Quem transmite pode remover alguém pelo × ao lado do nome. Você vê a lista na tela "Ao vivo", e os amigos a veem no botão "Quem assiste", que abre e fecha.
 
 **Volume:** quem assiste tem um controle de volume e um botão Mudo.
 
 **Upload:** cada amigo consome a taxa da qualidade escolhida (até 8 Mbps no Automático e em 1080p60, 5 em 1080p30/720p60, 2,5 em 720p30, 1,2 em 480p30).
 
-## Gerar o .exe localmente
+## Gerar o instalador localmente
 ```powershell
 npm run dist
 ```
-Gera `dist/Telao-<versão>-portable.exe`.
+Gera `dist/Telao-Setup-<versão>.exe`, `latest.yml` e o `.blockmap` (os dois últimos são o que o app consulta para se atualizar).
 
 ## Como lançar uma versão nova
 Quando chega uma tag `vX.Y.Z`, o GitHub Actions (`.github/workflows/release.yml`) roda os testes, gera o `.exe` e publica a release. A tag precisa bater com a `version` do `package.json`; se divergir, o CI falha.
@@ -57,7 +61,7 @@ Quando chega uma tag `vX.Y.Z`, o GitHub Actions (`.github/workflows/release.yml`
 Em poucos minutos o link de **Baixar** passa a entregar a versão nova.
 
 ## Se alguém não conectar
-Copie `.env.example` para `.env` e preencha um TURN gratuito. No `.exe`, o arquivo se chama `telao.env` e fica na mesma pasta do `.exe`.
+Copie `.env.example` para `.env` e preencha um TURN gratuito. No app instalado, o arquivo se chama `telao.env` e fica em `%APPDATA%\Telao` (cole esse caminho no Explorer). Quem usava o `telao.env` ao lado do `.exe` portátil deve movê-lo para essa pasta.
 
 ## Testes
 ```powershell

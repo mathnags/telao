@@ -53,6 +53,8 @@ app.whenReady().then(async () => {
     await wait(500);
     const [host] = BrowserWindow.getAllWindows();
     await until(host, "document.readyState === 'complete'");
+    // No update downloaded: the update banner must stay hidden (regression: display:flex beat [hidden]).
+    if (await js(host, "getComputedStyle(document.getElementById('update-banner')).display !== 'none'")) throw new Error('update banner visible with no update');
     const viewer = new BrowserWindow({
       webPreferences: { preload: path.join(__dirname, '../src/preload.js'), contextIsolation: true, sandbox: true },
     });
@@ -197,12 +199,28 @@ app.whenReady().then(async () => {
     await until(host, "Boolean(document.querySelector('.source[data-screen]'))");
     await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
     await until(host, "document.getElementById('picker-error').textContent.includes('escolha a janela')", 3000);
-    await startHost(host, { audio: 'window', quality: 'auto', selector: '.source:not([data-screen])' });
+    const code2 = await startHost(host, { audio: 'window', quality: 'auto', selector: '.source:not([data-screen])' });
     const winAudio = await hostAudio(host);
     requireAudio('window audio', winAudio);
     const winInfo = await js(host, "document.getElementById('live-info').textContent");
     if (!winInfo.includes('Automático')) throw new Error('auto quality not shown: ' + winInfo);
     console.log('window-only audio + auto quality:', winAudio, '|', winInfo);
+
+    // ---- phase 3: host removes a viewer from the room ----
+    await js(viewer, "document.getElementById('leave').click()");
+    await wait(1500);
+    await js(viewer, `document.getElementById('code').value = ${JSON.stringify(code2)}; document.getElementById('start-fullscreen').checked = false; document.getElementById('join-form').requestSubmit();`, true);
+    await until(host, "document.querySelectorAll('#viewer-list li').length === 1");
+    await until(viewer, "document.getElementById('watch-status').textContent === 'Assistindo'");
+    await js(host, "document.querySelector('#viewer-list li .kick').click()");
+    await until(viewer, "document.getElementById('watch-status').textContent.includes('removido')", 10000);
+    await until(host, "document.querySelectorAll('#viewer-list li').length === 0", 5000);
+    const kickedState = await js(viewer, "[!document.getElementById('remote').srcObject, viewerPeer === null].join(',')");
+    if (kickedState !== 'true,true') throw new Error('kicked viewer still holds the stream or peer: ' + kickedState);
+    await wait(1500); // the late channel close must not overwrite the message
+    const msg = await js(viewer, "document.getElementById('watch-status').textContent");
+    if (!msg.includes('removido')) throw new Error('kick message overwritten: ' + msg);
+    console.log('kick: viewer sees "' + msg + '", host list empty');
     await js(host, "document.getElementById('stop').click()");
 
     console.log('SMOKE OK');

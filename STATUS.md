@@ -1,6 +1,6 @@
 # Status — Telão
 
-**Fase atual:** 4 — Construção. v0.4.0 publicada em 2026-11-27 (https://github.com/mathnags/telao/releases/latest), autorizada pelo fundador.
+**Fase atual:** 4 — Construção. v0.4.0 publicada; v0.5 (lote 9) pronta localmente, aguardando autorização para publicar.
 **Atualizado em:** 2026-11-27
 
 ## Feito
@@ -16,6 +16,7 @@
 - Lote 6 (v0.2): som só da janela (process loopback do processo da janela; Discord fora), apelido obrigatório + lista de quem assiste no host, vídeo maior sem tela cheia (sem rolagem, 76–89% da altura), volume/Mudo para quem assiste, presets de qualidade (1080p60 … 480p30). `npm test` 14/14; smoke 3/3 cobrindo todos os itens. Revisão: `docs/revisoes/2026-11-27-lote6-v02.md`.
 - Lote 7 (v0.3): trocar o que mostrar ao vivo, sem derrubar ninguém (`replaceTrack`; toda transmissão leva uma faixa de áudio, silenciosa se preciso), qualidade Automática como padrão e lista de quem assiste visível para todos (painel recolhível). `npm test` 19/19; o smoke prova a troca (o vídeo de quem assiste muda para a proporção da nova fonte, na mesma conexão). Revisão: `docs/revisoes/2026-11-27-lote7-v03.md`.
 - Lote 8 (v0.4): novo visual com a skill impeccable (tese "o telão da sala", ícones SVG inline, fonte de título local de 22 KB, detector limpo) + áudio: microfone misturado ao som (liberado ao parar/trocar), captura da saída padrão ou de todas as saídas (dispositivo específico não suportado pelo Chromium, testado) e escolha da saída de quem assiste. `npm test` 20/20; o smoke cobre a mistura, a liberação do mic e o sinkId. Revisão: `docs/revisoes/2026-11-27-lote8-v04.md`.
+- Lote 9 (v0.5): instalador NSIS por usuário + atualização automática via GitHub Releases (`electron-updater`; o CI publica `latest.yml` e `.blockmap`), testada de ponta a ponta contra um servidor local (detecta, baixa, confere o hash e mostra "Reiniciar e atualizar"); host pode expulsar alguém da sala. `npm test` 23/23; smoke verde com a fase de expulsar. Revisão: `docs/revisoes/2026-11-27-lote9-v05.md`.
 
 - Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`; a `v0.1.1` inclui a correção do som em headsets 7.1.
 

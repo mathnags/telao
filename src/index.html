@@ -30,6 +30,8 @@
       <symbol id="i-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M2 9h20" /><path d="M6 6.5h.01" /><path d="M9 6.5h.01" /></symbol>
       <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></symbol>
       <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" /><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></symbol>
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
     </svg>
 
@@ -146,6 +148,13 @@
       </div>
       <p class="muted small">Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc.</p>
     </main>
+
+    <aside id="update-banner" class="update-banner" role="status" hidden>
+      <svg aria-hidden="true" focusable="false" class="icon"><use href="#i-download" /></svg>
+      <span id="update-text">Nova versão pronta.</span>
+      <button id="update-install" class="primary">Reiniciar e atualizar</button>
+      <button id="update-later" class="ghost icon-only" aria-label="Depois" title="Depois (atualiza quando você fechar o Telão)"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg></button>
+    </aside>
 
     <script src="../node_modules/peerjs/dist/peerjs.min.js"></script>
     <script src="shared.js"></script>

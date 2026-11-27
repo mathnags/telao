@@ -226,7 +226,7 @@ async function startBroadcast(source, mode) {
   currentQuality = quality;
   // PeerJS doesn't reconnect by itself; keep the same code so new friends can still join.
   peer.on('disconnected', () => !peer.destroyed && peer.reconnect());
-  broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: renderViewers, onCall: tuneSender });
+  broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: (_names, entries) => renderViewers(entries), onCall: tuneSender });
   peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
   $('room-code').textContent = pretty(code);
   renderViewers([]);
@@ -255,12 +255,31 @@ async function switchSource(source, mode) {
   showLive(source, mode, quality, captured);
 }
 
-function renderViewers(names) {
-  const n = names.length;
+// Host list: each name is a chip with a button to remove that person from the room.
+function renderViewers(entries) {
+  const n = entries.length;
   $('viewers').querySelector('span').textContent = n
     ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}`
     : 'Ninguém ainda. Manda o código no Discord.';
-  fillNames($('viewer-list'), names);
+  const list = $('viewer-list');
+  const known = new Set([...list.children].map((li) => li.dataset.peer));
+  list.replaceChildren(
+    ...entries.map(({ id, name }) => {
+      const li = document.createElement('li');
+      li.dataset.peer = id;
+      if (known.has(id)) li.classList.add('stay');
+      const label = document.createElement('span');
+      label.textContent = name; // never innerHTML: names come from other machines
+      const kick = document.createElement('button');
+      kick.className = 'kick';
+      kick.setAttribute('aria-label', `Remover ${name} da sala`);
+      kick.title = `Remover ${name} da sala`;
+      kick.innerHTML = '<svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg>'; // static markup only
+      kick.addEventListener('click', () => broadcaster?.kick(id));
+      li.append(label, kick);
+      return li;
+    }),
+  );
 }
 
 // Only names that just arrived get the entrance animation; the rest stay put.
@@ -372,7 +391,14 @@ async function watch(event) {
     const conn = peer.connect(Telao.peerIdFor(code), { metadata: { name } });
     conn.on('close', () => peer === viewerPeer && endWatch('A transmissão terminou.'));
     conn.on('data', (data) => {
-      const names = peer === viewerPeer && Telao.parseViewersMessage(data);
+      if (peer !== viewerPeer) return;
+      if (Telao.isKickedMessage(data)) {
+        viewerPeer = null; // the close that follows must not overwrite this message
+        peer.destroy();
+        $('remote').srcObject = null;
+        return endWatch('Você foi removido da sala por quem está transmitindo.');
+      }
+      const names = Telao.parseViewersMessage(data);
       if (names) renderAudience(names);
     });
   });
@@ -446,6 +472,38 @@ async function applySink(save = false) {
     $('sink').value = $('remote').sinkId || '';
   }
 }
+
+// ---------- updates ----------
+// The installed app downloads new versions in the background; the user picks when to restart.
+let readyVersion = '';
+let confirmLive = false;
+window.desktop.onUpdateReady((version) => {
+  readyVersion = version;
+  confirmLive = false;
+  $('update-text').textContent = `Telão ${version} está pronto para instalar.`;
+  $('update-install').textContent = 'Reiniciar e atualizar';
+  $('update-banner').hidden = false;
+});
+$('update-install').addEventListener('click', async () => {
+  // Live right now? Restarting drops every friend: ask for a second, deliberate click.
+  if (broadcaster && !confirmLive) {
+    confirmLive = true;
+    $('update-text').textContent = 'Você está transmitindo: atualizar agora encerra a transmissão para todo mundo.';
+    $('update-install').textContent = 'Encerrar e atualizar';
+    return;
+  }
+  $('update-install').disabled = true;
+  $('update-text').textContent = 'Instalando… o Telão abre de novo em instantes.';
+  try {
+    await window.desktop.installUpdate();
+  } catch {
+    $('update-install').disabled = false;
+    confirmLive = false;
+    $('update-install').textContent = 'Tentar de novo';
+    $('update-text').textContent = `Não consegui instalar o Telão ${readyVersion} agora. Ele tenta de novo quando você fechar o app.`;
+  }
+});
+$('update-later').addEventListener('click', () => ($('update-banner').hidden = true));
 
 // ---------- wiring ----------
 $('go-host').addEventListener('click', openPicker);
