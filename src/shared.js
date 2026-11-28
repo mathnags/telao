@@ -77,6 +77,158 @@
 
   const qualityFor = (key) => (Object.hasOwn(QUALITY, key) ? QUALITY[key] : QUALITY[DEFAULT_QUALITY]);
 
+  // PeerJS's close events often never fire when the other app dies: watch the connection itself.
+  // onDead may run more than once (callers guard); a short 'disconnected' blip is forgiven.
+  function watchConnection(pc, onDead, graceMs) {
+    let grace;
+    pc?.addEventListener('connectionstatechange', () => {
+      clearTimeout(grace);
+      if (['failed', 'closed'].includes(pc.connectionState)) onDead();
+      else if (pc.connectionState === 'disconnected') grace = setTimeout(onDead, graceMs);
+    });
+  }
+
+  // ---------- room (v0.6): a directory of who is in and who shares ----------
+  // The room's host runs RoomHost on telao-<code>. Every member (the host too) connects to it.
+  // Each sharer runs its own Broadcaster on telao-<code>-<10 chars>; viewers watch it directly.
+  const sharerPeerId = (code, suffix) => `${PREFIX}${code}-${suffix}`;
+  const isSharerPeerId = (code, id) =>
+    typeof id === 'string' && id.length === PREFIX.length + CODE_LEN * 2 + 1 && id.startsWith(`${PREFIX}${code}-`) && normalizeRoomCode(id.slice(-CODE_LEN)) === id.slice(-CODE_LEN);
+  const ID_MAX = 64;
+  const isId = (id) => typeof id === 'string' && id.length > 0 && id.length <= ID_MAX;
+  const LABEL_MAX = 60;
+
+  // Member side: only the shape we expect, names/labels cleaned, sharer ids inside this room.
+  function parseRoomMessage(data, code) {
+    if (!data || data.type !== 'room' || !isId(data.hostId) || !Array.isArray(data.members) || !Array.isArray(data.sharers)) return null;
+    const members = data.members.filter((m) => isId(m?.id)).slice(0, MAX_LISTED).map((m) => ({ id: m.id, name: sanitizeName(m.name) }));
+    const sharers = data.sharers
+      .filter((s) => isId(s?.id) && isSharerPeerId(code, s.peerId))
+      .slice(0, MAX_LISTED)
+      .map((s) => ({ id: s.id, peerId: s.peerId, name: sanitizeName(s.name), label: cleanLabel(s.label) }));
+    return { hostId: data.hostId, members, sharers };
+  }
+  const cleanLabel = (raw) =>
+    [...String(raw ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, LABEL_MAX).join('').trim();
+
+  // Room host side: what a member may ask for.
+  function parseMemberMessage(data, code) {
+    if (!data || typeof data.type !== 'string') return null;
+    if (data.type === 'share' && isSharerPeerId(code, data.peerId)) return { type: 'share', peerId: data.peerId, label: cleanLabel(data.label) };
+    if (data.type === 'unshare' || data.type === 'leave') return { type: data.type };
+    return null;
+  }
+  // Sharers get this from the room host and cut that person's video.
+  const parseKickNotice = (data) => (data?.type === 'kick' && isId(data.peerId) ? data.peerId : null);
+
+  // Who takes over when the host leaves: the oldest member still listed. Everyone knows the
+  // same list (members are in join order), so nobody has to vote.
+  const nextHost = (room) => room?.members.find((m) => m.id !== room.hostId)?.id ?? null;
+
+  class RoomHost {
+    constructor(peer, code, ownerId, { onChange = () => {}, kickCloseDelayMs = 500, disconnectGraceMs = 5000, prev = null } = {}) {
+      Object.assign(this, { peer, code, ownerId, onChange, kickCloseDelayMs, disconnectGraceMs });
+      this.members = new Map(); // id -> { name, conn, sharer: { peerId, label } | null }, in join order
+      // Which member owns which screen id. A new host after a handoff starts from the last list, so
+      // someone else cannot grab a screen id that everyone saw before its owner re-announces it.
+      this.owners = new Map((prev?.sharers ?? []).map((s) => [s.peerId, s.id]));
+      this.stopped = false;
+      peer.on('connection', (conn) => this.#accept(conn));
+    }
+
+    snapshot() {
+      const list = [...this.members];
+      return {
+        type: 'room',
+        hostId: this.ownerId,
+        members: list.map(([id, m]) => ({ id, name: m.name })),
+        sharers: list.filter(([, m]) => m.sharer).map(([id, m]) => ({ id, name: m.name, ...m.sharer })),
+      };
+    }
+
+    kick(id) {
+      const m = this.members.get(id);
+      if (!m || id === this.ownerId) return false;
+      try {
+        m.conn.send({ type: 'kicked' });
+      } catch {
+        // already closing: removing them is what matters
+      }
+      this.members.delete(id);
+      setTimeout(() => m.conn.close(), this.kickCloseDelayMs);
+      this.#sendAll({ type: 'kick', peerId: id }); // sharers cut their video
+      this.#changed();
+      return true;
+    }
+
+    #accept(conn) {
+      conn.on('open', () => {
+        if (this.stopped || this.members.size >= MAX_LISTED) return conn.close();
+        this.members.get(conn.peer)?.conn.close();
+        this.members.delete(conn.peer); // a rejoin goes to the end of the line
+        const m = { name: sanitizeName(conn.metadata?.name), conn, sharer: null };
+        this.members.set(conn.peer, m);
+        const drop = () => {
+          if (this.members.get(conn.peer) !== m) return;
+          this.members.delete(conn.peer);
+          conn.close();
+          this.#changed();
+        };
+        conn.on('close', drop);
+        conn.on('error', drop);
+        watchConnection(conn.peerConnection, drop, this.disconnectGraceMs);
+        conn.on('data', (data) => {
+          if (this.members.get(conn.peer) !== m) return;
+          // Saying goodbye is faster and surer than waiting for PeerJS to notice the channel closed.
+          if (data?.type === 'leave') return drop();
+          this.#message(conn.peer, m, data);
+        });
+        this.#changed();
+      });
+    }
+
+    #message(id, m, data) {
+      const msg = parseMemberMessage(data, this.code);
+      if (!msg) return;
+      if (msg.type === 'share') {
+        if ((this.owners.get(msg.peerId) ?? id) !== id) return; // someone else's screen
+        this.owners.set(msg.peerId, id);
+        m.sharer = { peerId: msg.peerId, label: msg.label };
+      } else m.sharer = null;
+      this.#changed();
+    }
+
+    #sendAll(msg) {
+      for (const { conn } of this.members.values()) {
+        try {
+          conn.send(msg);
+        } catch {
+          // a member that is mid-disconnect just misses this update
+        }
+      }
+    }
+
+    #changed() {
+      const snap = this.snapshot();
+      this.onChange(snap);
+      this.#sendAll(snap);
+    }
+
+    stop() {
+      if (this.stopped) return;
+      this.stopped = true;
+      // Clear first: each close must not send a shrinking list, or members would disagree on
+      // who takes over (the successor rule runs on the last list each one got).
+      const conns = [...this.members.values()].map((m) => m.conn);
+      this.#sendAll({ type: 'host-left' }); // members start the handoff now, not when the close shows up
+      this.members.clear();
+      setTimeout(() => {
+        for (const conn of conns) conn.close();
+        this.peer.destroy();
+      }, this.kickCloseDelayMs);
+    }
+  }
+
   // Host side: every viewer opens a data connection; the host answers by calling it with the stream.
   class Broadcaster {
     // kickCloseDelayMs: give the "you were removed" message time to reach the viewer before closing.
@@ -136,9 +288,7 @@
         this.conns.set(conn.peer, conn);
         this.onCall(call);
         this.#changed();
-        let grace;
         const drop = () => {
-          clearTimeout(grace);
           if (this.calls.get(conn.peer) !== call) return;
           this.calls.delete(conn.peer);
           this.names.delete(conn.peer);
@@ -150,13 +300,7 @@
         call.on('close', drop);
         call.on('error', drop);
         conn.on('close', drop);
-        // PeerJS's close events often never fire when the viewer's app dies: watch the connection itself.
-        const pc = call.peerConnection;
-        pc?.addEventListener('connectionstatechange', () => {
-          clearTimeout(grace);
-          if (['failed', 'closed'].includes(pc.connectionState)) drop();
-          else if (pc.connectionState === 'disconnected') grace = setTimeout(drop, this.disconnectGraceMs);
-        });
+        watchConnection(call.peerConnection, drop, this.disconnectGraceMs);
       });
     }
 
@@ -204,10 +348,10 @@
   }
 
   const ERRORS = {
-    'peer-unavailable': 'Código não encontrado. Confira o código e se a transmissão ainda está no ar.',
+    'peer-unavailable': 'Sala não encontrada. Confira o código e se a sala ainda está aberta.',
     network: 'Sem conexão com o servidor de sinalização. Verifique a internet.',
     'server-error': 'O servidor de sinalização não respondeu. Tente de novo em instantes.',
-    'unavailable-id': 'Esse código já está em uso. Pare e comece a transmitir de novo.',
+    'unavailable-id': 'Esse código já está em uso. Tente de novo.',
   };
   const errorMessage = (type) => ERRORS[type] || 'Algo deu errado na conexão. Tente de novo.';
 
@@ -225,6 +369,14 @@
     isKickedMessage,
     MAX_LISTED,
     Broadcaster,
+    RoomHost,
+    sharerPeerId,
+    isSharerPeerId,
+    parseRoomMessage,
+    parseMemberMessage,
+    parseKickNotice,
+    nextHost,
+    watchConnection,
     errorMessage,
     CODE_LEN,
     NAME_MAX,

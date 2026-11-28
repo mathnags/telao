@@ -18,16 +18,18 @@
 - Lote 8 (v0.4): novo visual com a skill impeccable (tese "o telão da sala", ícones SVG inline, fonte de título local de 22 KB, detector limpo) + áudio: microfone misturado ao som (liberado ao parar/trocar), captura da saída padrão ou de todas as saídas (dispositivo específico não suportado pelo Chromium, testado) e escolha da saída de quem assiste. `npm test` 20/20; o smoke cobre a mistura, a liberação do mic e o sinkId. Revisão: `docs/revisoes/2026-11-27-lote8-v04.md`.
 - Lote 9 (v0.5): instalador NSIS por usuário + atualização automática via GitHub Releases (`electron-updater`; o CI publica `latest.yml` e `.blockmap`), testada de ponta a ponta contra um servidor local (detecta, baixa, confere o hash e mostra "Reiniciar e atualizar"); host pode expulsar alguém da sala. `npm test` 23/23; smoke verde com a fase de expulsar. Revisão: `docs/revisoes/2026-11-27-lote9-v05.md`.
 - Lote 10 (rumo à v0.6, plano em `docs/plano-v0.6-varias-telas.md`). Corrigido: quem fecha o app some da lista (10–16 s). Som estéreo a 128 kbps, sem filtros de voz (era o "abafado"). H.264 preferido, e o smoke mostrou a codificação na placa NVIDIA. Na tela ao vivo, entraram o "Ocultar preview" e o painel "Diagnóstico", que mostra se a codificação vai pela placa ou pelo processador, os fps e o que limita a qualidade. `npm test` 25/25; smoke OK. Revisão: `docs/revisoes/2026-11-28-lote10-som-desempenho.md`. Ainda não foi publicado.
+- Lote 11 (v0.6, ainda não publicado): a sala estilo Google Meet. Quem cria a sala é o anfitrião; qualquer um compartilha; quem assiste vê uma tela por vez e troca pelos chips; a sala fica aberta sem ninguém compartilhando e só termina quando o último sai; o anfitrião expulsa; se ele sair, o membro mais antigo assume sem cortar o vídeo de ninguém. Corrigido de quebra: o peer reconectava depois do `destroy()` e segurava o id. `npm test` 33/33; smoke com 3 janelas OK. Revisão: `docs/revisoes/2026-11-28-lote11-sala.md`.
 
 - Distribuição (2026-11-27, autorizada pelo fundador): repositório público https://github.com/mathnags/telao. Uma tag `v*` dispara `.github/workflows/release.yml` (confere versão × tag, `npm test`, `.exe`, GitHub Release). Os amigos baixam em https://github.com/mathnags/telao/releases/latest. Primeira release: `v0.1.0`; a `v0.1.1` inclui a correção do som em headsets 7.1.
 
 ## Próximos passos
-- v0.6: a sala com várias telas e a troca de anfitrião (tarefas 1 a 7 do plano).
+- Testar a v0.6 com os amigos em redes diferentes: a sucessão do anfitrião e a troca de telas.
 - Com os amigos, conferir no Diagnóstico se a codificação vai pela placa de vídeo. Sem H.264 por hardware, o OpenH264 pode ficar pior que o VP8.
 - Mandar o link de releases/latest a um amigo e testar em outra rede. Se não conectar, configurar um TURN grátis em `telao.env`.
 - O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
-- Autorizar publicar o lote 10 como v0.5.1 (correção do som e da lista), ou esperar a v0.6 completa.
+- Autorizar publicar a v0.6.0 (lotes 10 e 11). A 0.6 não conversa com a 0.5: todo mundo precisa atualizar (a atualização automática cuida disso ao abrir o app).
+- Decidir se o × do anfitrião deve banir (hoje, quem é expulso pode voltar com o código, como na 0.5).
 - Opcional: autorizar publicar um visualizador por link (T4), só se quiser que os amigos assistam sem instalar.
 - Cada versão nova (tag + `git push --follow-tags`) continua exigindo autorização do fundador.

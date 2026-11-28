@@ -17,8 +17,10 @@ npm install
 npm start
 ```
 
-- **Transmitir:** clique em "Escolher o que mostrar", escolha a tela ou janela e mande o código aos amigos.
-- **Assistir:** abra o app, cole o código e clique em Assistir. Todo mundo precisa ter o app.
+- **Criar uma sala:** escreva seu apelido, clique em "Criar sala" e mande o código no Discord.
+- **Entrar:** informe o apelido e o código e clique em Entrar. Todo mundo precisa ter o app, e na mesma versão: a 0.6 não conversa com a 0.5.
+- **Compartilhar:** dentro da sala, qualquer um pode clicar em "Compartilhar minha tela". Várias pessoas podem compartilhar ao mesmo tempo. Cada tela vira um botão no topo, e você assiste uma por vez, clicando para trocar.
+- **A sala fica aberta** mesmo sem ninguém compartilhando e só termina quando o último sai. Se o anfitrião sair, quem entrou logo depois dele assume, sem derrubar ninguém.
 
 **Dica VALORANT:** use o modo "Janela em tela cheia" ou compartilhe a tela inteira. No modo tela cheia exclusiva, a captura da janela pode ficar preta.
 
@@ -33,13 +35,15 @@ Funciona também com headset em 7.1/surround. Se o Windows recusar o som, a tran
 
 **De qual saída:** no "Som do PC", escolha entre a saída padrão do Windows ou todas as saídas (fone e caixas juntos). Escolher um aparelho específico não é possível no Chromium.
 
-**Onde o som toca (quem assiste):** no topo da tela de assistir, escolha o fone ou a caixa de som.
+**Onde o som toca (quem assiste):** no topo da sala, escolha o fone ou a caixa de som.
 
 **Qualidade:** o padrão é **Automático**, que ajusta resolução e fps à sua internet. Se preferir travar, escolha 1080p60, 1080p30, 720p60, 720p30 ou 480p30.
 
-**Trocar o que mostrar:** durante a transmissão, use "Trocar o que mostrar" para ir de uma janela para a tela inteira (ou outra janela, ou mudar o som e a qualidade). Ninguém cai, e o código continua o mesmo.
+**Trocar o que mostrar:** enquanto compartilha, use "Trocar o que mostrar" para ir de uma janela para a tela inteira (ou outra janela, ou mudar o som e a qualidade). Ninguém cai.
 
-**Quem está assistindo:** cada amigo informa um apelido ao entrar. Quem transmite pode remover alguém pelo × ao lado do nome. Você vê a lista na tela "Ao vivo", e os amigos a veem no botão "Quem assiste", que abre e fecha.
+**Quem está na sala:** cada um informa um apelido ao entrar. O botão "Na sala (N)" abre a lista, e o anfitrião pode remover alguém pelo ×. Quem compartilha vê no painel "Você está compartilhando" quem assiste a sua tela.
+
+**Desempenho:** "Ocultar preview" deixa o PC de quem compartilha mais leve. O painel "Diagnóstico" mostra se o vídeo está sendo codificado pela placa de vídeo ou pelo processador, os fps e o que limita a qualidade.
 
 **Volume:** quem assiste tem um controle de volume e um botão Mudo.
 

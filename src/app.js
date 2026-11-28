@@ -1,6 +1,6 @@
 /* global Peer, Telao */
 const $ = (id) => document.getElementById(id);
-const views = ['home', 'picker', 'live', 'watch'];
+const views = ['home', 'picker', 'room'];
 const show = (name) => views.forEach((v) => ($(v).hidden = v !== name));
 const pretty = (code) => code.match(/.{1,4}/g).join('-');
 const setIcon = (button, id) => button.querySelector('use').setAttribute('href', `#${id}`);
@@ -25,11 +25,16 @@ const pref = {
 };
 
 let broadcaster = null;
-let viewerPeer = null;
 
 async function newPeer(id) {
   const config = { iceServers: await window.desktop.iceServers() };
   return id ? new Peer(id, { config }) : new Peer({ config });
+}
+
+// PeerJS doesn't reconnect to the signaling server by itself. Not right away: destroy() also emits
+// 'disconnected' before marking the peer destroyed, and reconnecting then would keep the id taken.
+function keepRegistered(peer) {
+  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000));
 }
 
 // ---------- audio devices ----------
@@ -192,8 +197,10 @@ function showLive(source, mode, quality, captured) {
   const [video] = captured.stream.getVideoTracks();
   // Shared window closed: stop only if it is still the source being broadcast.
   video.addEventListener('ended', () => broadcaster?.stream.getVideoTracks()[0] === video && stopBroadcast());
-  show('live');
+  $('live').hidden = false;
+  show('room');
 }
+const shareLabel = (source) => (source.screen ? 'Tela inteira' : source.name);
 
 let starting = false;
 
@@ -213,26 +220,33 @@ async function pickSource(source) {
   }
 }
 
+// Our screen gets its own peer inside the room (telao-<code>-<random>); friends connect to it directly.
 async function startBroadcast(source, mode) {
   const quality = Telao.qualityFor($('quality').value);
-  const code = Telao.createRoomCode();
+  const r = room;
+  if (!r) return show('home');
   let captured;
   let peer;
   try {
     captured = await captureSource(source, mode, quality);
-    peer = await newPeer(Telao.peerIdFor(code));
+    peer = await openPeer(Telao.sharerPeerId(r.code, Telao.createRoomCode()));
   } catch (err) {
     releaseAll(captured?.stream);
-    $('picker-error').textContent = `Não consegui começar a transmissão: ${err.message}`;
+    peer?.destroy();
+    $('picker-error').textContent = `Não consegui começar a compartilhar: ${err.message}`;
     return;
   }
+  if (room !== r || broadcaster) {
+    releaseAll(captured.stream); // left the room (or started twice) meanwhile
+    return peer.destroy();
+  }
   currentQuality = quality;
-  // PeerJS doesn't reconnect by itself; keep the same code so new friends can still join.
-  peer.on('disconnected', () => !peer.destroyed && peer.reconnect());
-  broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: (_names, entries) => renderViewers(entries), onCall: tuneSender });
+  keepRegistered(peer);
+  broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: (names) => renderViewers(names), onCall: tuneSender });
+  broadcaster.label = shareLabel(source);
   peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
-  $('room-code').textContent = pretty(code);
   renderViewers([]);
+  announceShare();
   showLive(source, mode, quality, captured);
 }
 
@@ -255,34 +269,18 @@ async function switchSource(source, mode) {
   releaseSources(old);
   if (broadcaster !== b) return;
   for (const call of b.calls.values()) applyBitrate(call.peerConnection);
+  b.label = shareLabel(source);
+  announceShare();
   showLive(source, mode, quality, captured);
 }
 
-// Host list: each name is a chip with a button to remove that person from the room.
-function renderViewers(entries) {
-  const n = entries.length;
+// Who is watching our screen (removing people from the room is the room host's job).
+function renderViewers(names) {
+  const n = names.length;
   $('viewers').querySelector('span').textContent = n
-    ? `${n} ${n === 1 ? 'pessoa assistindo' : 'pessoas assistindo'}`
-    : 'Ninguém ainda. Manda o código no Discord.';
-  const list = $('viewer-list');
-  const known = new Set([...list.children].map((li) => li.dataset.peer));
-  list.replaceChildren(
-    ...entries.map(({ id, name }) => {
-      const li = document.createElement('li');
-      li.dataset.peer = id;
-      if (known.has(id)) li.classList.add('stay');
-      const label = document.createElement('span');
-      label.textContent = name; // never innerHTML: names come from other machines
-      const kick = document.createElement('button');
-      kick.className = 'kick';
-      kick.setAttribute('aria-label', `Remover ${name} da sala`);
-      kick.title = `Remover ${name} da sala`;
-      kick.innerHTML = '<svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg>'; // static markup only
-      kick.addEventListener('click', () => broadcaster?.kick(id));
-      li.append(label, kick);
-      return li;
-    }),
-  );
+    ? `${n} ${n === 1 ? 'pessoa assistindo a sua tela' : 'pessoas assistindo a sua tela'}`
+    : 'Ninguém assistindo a sua tela ainda.';
+  fillNames($('viewer-list'), names);
 }
 
 // Only names that just arrived get the entrance animation; the rest stay put.
@@ -323,6 +321,7 @@ function tuneSender(call) {
   pc.addEventListener('connectionstatechange', () => applyBitrate(pc));
 }
 
+// Stop sharing; we stay in the room (and keep watching others).
 function stopBroadcast() {
   const stream = broadcaster?.stream;
   broadcaster?.stop();
@@ -332,9 +331,10 @@ function stopBroadcast() {
   $('preview').srcObject = null;
   $('diag').open = false; // its toggle handler stops the stats timer
   diagPrev = { call: null, stats: new Map() };
-  $('room-code').textContent = '';
   renderViewers([]);
-  show('home');
+  $('live').hidden = true;
+  announceShare();
+  if (room && !$('picker').hidden) show('room');
 }
 
 // Hiding our own preview saves decoding and drawing it; what friends receive is unchanged.
@@ -406,79 +406,318 @@ async function copyCode() {
   }, 1600);
 }
 
-// ---------- viewer ----------
+// ---------- room ----------
+// Everyone in a room (its host too) keeps one data connection to the room host on telao-<code>,
+// which says who is in and who shares. Watching a screen = connecting to that sharer's own peer.
+// room: { code, name, peer (ours), conn (to the room host), host (RoomHost, if we run it),
+//         last (latest room snapshot), watching ({ peerId, conn, call } | null), retryUntil }
+let room = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 function setStatus(text, connecting = false) {
   $('watch-status').textContent = text;
   $('watch-status').classList.toggle('connecting', connecting);
 }
 
-async function watch(event) {
-  event.preventDefault();
-  const rawName = $('nickname').value.trim();
-  if (!rawName) {
-    $('home-error').textContent = 'Escolha um apelido para a galera saber quem está assistindo.';
+// Resolves once the signaling server registered the peer; rejects with a friendly message otherwise.
+async function openPeer(id) {
+  const peer = await newPeer(id);
+  return new Promise((resolve, reject) => {
+    const fail = (err) => {
+      peer.destroy();
+      reject(Object.assign(new Error(Telao.errorMessage(err.type)), { type: err.type }));
+    };
+    peer.once('error', fail);
+    peer.once('open', () => {
+      peer.off('error', fail);
+      resolve(peer);
+    });
+  });
+}
+
+function nickname() {
+  const raw = $('nickname').value.trim();
+  if (!raw) {
+    $('home-error').textContent = 'Escolha um apelido para a galera saber quem é quem.';
     $('nickname').focus();
-    return;
+    return null;
   }
+  const name = Telao.sanitizeName(raw);
+  pref.set('nickname', name);
+  return name;
+}
+
+function createRoom() {
+  const name = nickname();
+  if (name) enterRoom(Telao.createRoomCode(), name, true);
+}
+
+function joinRoom(event) {
+  event.preventDefault();
+  const name = nickname();
+  if (!name) return;
   const code = Telao.normalizeRoomCode($('code').value);
   if (!code) {
     $('home-error').textContent = `O código tem ${Telao.CODE_LEN} letras e números. Confira e tente de novo.`;
     return;
   }
-  const name = Telao.sanitizeName(rawName);
-  pref.set('nickname', name);
-  $('home-error').textContent = '';
-  setStatus('Conectando…', true);
-  show('watch');
-  refreshDevices();
   const startFs = $('start-fullscreen').checked;
   pref.set('fullscreen', startFs ? '1' : '');
-  // Must run inside the submit gesture; the video shows black until the stream arrives.
+  // Must run inside the submit gesture; the video shows black until a stream arrives.
   if (startFs) $('stage').requestFullscreen().catch((err) => console.warn('fullscreen refused:', err.message));
-
-  const attempt = Symbol('watch');
-  viewerPeer = attempt; // lets leave() during the await cancel this attempt
-  let peer;
-  try {
-    peer = await newPeer();
-  } catch (err) {
-    if (viewerPeer === attempt) endWatch(`Não consegui conectar: ${err.message}`);
-    return;
-  }
-  if (viewerPeer !== attempt) return peer.destroy();
-  viewerPeer = peer;
-  peer.on('open', () => {
-    const conn = peer.connect(Telao.peerIdFor(code), { metadata: { name } });
-    conn.on('close', () => peer === viewerPeer && endWatch('A transmissão terminou.'));
-    conn.on('data', (data) => {
-      if (peer !== viewerPeer) return;
-      if (Telao.isKickedMessage(data)) {
-        viewerPeer = null; // the close that follows must not overwrite this message
-        peer.destroy();
-        $('remote').srcObject = null;
-        return endWatch('Você foi removido da sala por quem está transmitindo.');
-      }
-      const names = Telao.parseViewersMessage(data);
-      if (names) renderAudience(names);
-    });
-  });
-  peer.on('call', (call) => {
-    call.answer(undefined, { sdpTransform: Telao.tuneSdp }); // receive-only; ask for stereo sound
-    call.on('stream', (stream) => {
-      for (const r of call.peerConnection.getReceivers()) {
-        if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; // lowest latency the browser allows
-      }
-      $('remote').srcObject = stream;
-      setStatus('Assistindo');
-    });
-  });
-  // Once video flows, a signaling-server blip ('network') doesn't affect the P2P stream: keep watching.
-  peer.on('error', (err) => peer === viewerPeer && !$('remote').srcObject && endWatch(Telao.errorMessage(err.type)));
+  enterRoom(code, name, false);
 }
 
-function renderAudience(names) {
-  setLabel($('audience-toggle'), `Quem assiste (${names.length})`);
-  fillNames($('audience-panel'), names);
+async function enterRoom(code, name, create) {
+  if (room) return;
+  $('home-error').textContent = '';
+  const r = (room = { code, name, peer: null, conn: null, host: null, last: null, watching: null, retryUntil: 0, settleUntil: 0, settleHost: null, dead: new Set() });
+  $('room-code').textContent = pretty(code);
+  setStatus('Conectando…', true);
+  renderRoom();
+  show('room');
+  refreshDevices();
+  try {
+    const peer = await openPeer();
+    if (room !== r) return peer.destroy();
+    r.peer = peer;
+    keepRegistered(peer);
+    peer.on('call', (call) => answerCall(r, call));
+    peer.on('error', (err) => peerError(r, err));
+    if (create) await hostRoom(r);
+    if (room === r) connectRoom(r);
+  } catch (err) {
+    if (room === r) endRoom(`Não consegui entrar na sala: ${err.message}`);
+  }
+}
+
+// Take the room's peer id. After the host leaves, the signaling server may hold the id for a few
+// seconds, so the successor keeps trying with growing waits.
+async function hostRoom(r, retryMs = 0, prev = null) {
+  const deadline = Date.now() + retryMs;
+  for (let wait = 500; ; wait = Math.min(wait * 2, 4000)) {
+    try {
+      const peer = await openPeer(Telao.peerIdFor(r.code));
+      if (room !== r) return peer.destroy();
+      keepRegistered(peer);
+      r.host = new Telao.RoomHost(peer, r.code, r.peer.id, { prev });
+      return;
+    } catch (err) {
+      if (err.type !== 'unavailable-id' || Date.now() + wait > deadline || room !== r) throw err;
+      await sleep(wait);
+    }
+  }
+}
+
+function connectRoom(r, retryMs = 0) {
+  r.retryUntil = Date.now() + retryMs;
+  r.conn?.close();
+  const conn = r.peer.connect(Telao.peerIdFor(r.code), { metadata: { name: r.name }, reliable: true });
+  r.conn = conn;
+  let opened = false;
+  let gotRoom = false;
+  const current = () => room === r && r.conn === conn;
+  setTimeout(() => current() && !opened && retryOrEnd(r), 10000); // never answered
+  conn.on('open', () => {
+    opened = true;
+    // A 0.5 broadcast also answers on telao-<code>, but never sends the room list.
+    setTimeout(() => current() && !gotRoom && endRoom('Esse código é de uma versão antiga do Telão. Peçam para todo mundo atualizar o app.'), 8000);
+  });
+  conn.on('data', (data) => {
+    if (!current()) return;
+    if (Telao.isKickedMessage(data)) return endRoom('Você foi removido da sala.');
+    if (data?.type === 'host-left') return lost(); // the room host is leaving: start the handoff now
+    const kicked = Telao.parseKickNotice(data);
+    if (kicked) return broadcaster?.kick(kicked);
+    const snap = Telao.parseRoomMessage(data, r.code);
+    if (!snap) return;
+    gotRoom = true;
+    r.last = snap;
+    r.dead.clear(); // a fresh list: screens that failed may be back (or are gone from it)
+    // New room host after a handoff: tell it again that we are sharing.
+    if (broadcaster && !snap.sharers.some((s) => s.id === r.peer.id)) announceShare();
+    renderRoom();
+  });
+  const lost = () => {
+    if (!current()) return;
+    r.conn = null;
+    if (opened) hostLost(r);
+    else retryOrEnd(r);
+  };
+  conn.on('close', lost);
+  conn.on('error', lost);
+  Telao.watchConnection(conn.peerConnection, lost, 5000);
+}
+
+// The room host isn't reachable (yet): keep trying while a handoff is under way, else give up.
+function retryOrEnd(r) {
+  if (room !== r) return;
+  r.conn = null;
+  if (Date.now() < r.retryUntil) {
+    setTimeout(() => room === r && !r.conn && connectRoom(r, r.retryUntil - Date.now()), 1000);
+    return;
+  }
+  endRoom(r.last ? 'A sala terminou.' : Telao.errorMessage('peer-unavailable'));
+}
+
+// The room host left or dropped: the oldest member takes over, everyone else reconnects.
+async function hostLost(r) {
+  const next = Telao.nextHost(r.last);
+  if (!next) return endRoom('A sala terminou.');
+  setStatus('Trocando de anfitrião…', true);
+  // Sharers re-announce to the new host one by one: keep watching meanwhile.
+  r.settleUntil = Date.now() + 15000;
+  r.settleHost = r.last.hostId;
+  if (next === r.peer.id && !r.host) {
+    try {
+      await hostRoom(r, 15000, r.last);
+    } catch (err) {
+      // Id still taken = someone still hosts it (we only lost our own link): just reconnect.
+      if (err.type !== 'unavailable-id') return room === r && endRoom(`Não consegui assumir a sala: ${err.message}`);
+    }
+  }
+  if (room === r) connectRoom(r, 20000);
+}
+
+function peerError(r, err) {
+  if (room !== r) return;
+  if (err.type === 'peer-unavailable') {
+    const target = String(err.message).split(' ').pop(); // "Could not connect to peer <id>"
+    if (target === Telao.peerIdFor(r.code)) return retryOrEnd(r);
+    if (target === r.watching?.peerId) {
+      r.dead.add(target);
+      stopWatching(r);
+      renderRoom();
+    }
+    return;
+  }
+  // Once in, a signaling-server blip doesn't affect the P2P connections: keep going.
+  if (!r.last) endRoom(Telao.errorMessage(err.type));
+}
+
+function announceShare() {
+  const conn = room?.conn;
+  if (!conn?.open) return;
+  try {
+    conn.send(broadcaster ? { type: 'share', peerId: broadcaster.peer.id, label: broadcaster.label } : { type: 'unshare' });
+  } catch {
+    // the room host is changing; the next room list makes us announce again
+  }
+}
+
+function watchSharer(r, peerId) {
+  stopWatching(r);
+  const conn = r.peer.connect(peerId, { metadata: { name: r.name } });
+  r.watching = { peerId, conn, call: null };
+  conn.on('close', () => {
+    if (r.watching?.conn !== conn) return;
+    r.dead.add(peerId); // don't reconnect to it until a newer room list says it still shares
+    stopWatching(r);
+    renderRoom();
+  });
+}
+
+function stopWatching(r) {
+  const w = r.watching;
+  r.watching = null;
+  if (!w) return;
+  w.call?.close();
+  w.conn.close();
+  $('remote').srcObject = null;
+}
+
+function answerCall(r, call) {
+  // Only the screen we chose may call us (an old 0.5 broadcast on the room id would, too).
+  if (room !== r || call.peer !== r.watching?.peerId) return call.close();
+  r.watching.call = call;
+  call.answer(undefined, { sdpTransform: Telao.tuneSdp }); // receive-only; ask for stereo sound
+  // The sharer's app died: PeerJS may never say so. (peerConnection exists only after answer().)
+  Telao.watchConnection(call.peerConnection, () => r.watching?.call === call && (r.dead.add(call.peer), stopWatching(r), renderRoom()), 5000);
+  call.on('stream', (stream) => {
+    if (r.watching?.call !== call) return;
+    for (const rec of call.peerConnection.getReceivers()) {
+      if ('jitterBufferTarget' in rec) rec.jitterBufferTarget = 0; // lowest latency the browser allows
+    }
+    $('remote').srcObject = stream;
+    renderRoom();
+  });
+}
+
+const chipText = (s, me) => `${s.id === me ? 'Você' : s.name}${s.label ? ` · ${s.label}` : ''}`;
+
+// Draws the room from the latest room list and picks what to watch.
+function renderRoom() {
+  const r = room;
+  const snap = r?.last;
+  const me = r?.peer?.id;
+  const sharers = snap?.sharers ?? [];
+  const others = sharers.filter((s) => s.id !== me);
+  const listed = r?.watching && others.some((s) => s.peerId === r.watching.peerId);
+  if (listed && snap.hostId !== r.settleHost) r.settleUntil = 0; // the new host lists it again
+  if (r?.watching && snap && Date.now() > r.settleUntil && !listed) stopWatching(r);
+  const next = others.find((s) => !r.dead.has(s.peerId));
+  if (r?.peer && !r.watching && next) watchSharer(r, next.peerId);
+
+  const watched = others.find((s) => s.peerId === r?.watching?.peerId);
+  $('sharer-list').replaceChildren(
+    ...sharers.map((s) => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.className = 'chip';
+      btn.dataset.peer = s.peerId;
+      btn.textContent = chipText(s, me); // never innerHTML: names come from other machines
+      btn.setAttribute('aria-pressed', String(s === watched));
+      if (s.id === me) btn.disabled = true;
+      else
+        btn.addEventListener('click', () => {
+          if (room !== r || r.watching?.peerId === s.peerId) return;
+          watchSharer(r, s.peerId);
+          renderRoom();
+        });
+      li.append(btn);
+      return li;
+    }),
+  );
+  $('share-start').hidden = !r || Boolean(broadcaster);
+
+  const playing = Boolean($('remote').srcObject);
+  $('stage-empty').hidden = playing || !r;
+  $('stage-empty').textContent = watched
+    ? `Conectando à tela de ${watched.name}…`
+    : broadcaster
+      ? 'Você está compartilhando. Quando outra pessoa compartilhar, a tela dela aparece aqui.'
+      : 'Ninguém está compartilhando. Clique em "Compartilhar minha tela".';
+  if (r?.conn?.open && snap) setStatus(playing && watched ? `Assistindo ${watched.name}` : 'Na sala');
+  renderMembers(r, snap?.members ?? []);
+}
+
+// Who is in the room; the room host can remove people.
+function renderMembers(r, members) {
+  setLabel($('audience-toggle'), `Na sala (${members.length})`);
+  const panel = $('audience-panel');
+  const known = new Set([...panel.children].map((li) => li.dataset.peer));
+  const me = r?.peer?.id;
+  const amHost = Boolean(r?.host) && r.last?.hostId === me;
+  panel.replaceChildren(
+    ...members.map(({ id, name }) => {
+      const li = document.createElement('li');
+      li.dataset.peer = id;
+      if (known.has(id)) li.classList.add('stay');
+      const label = document.createElement('span');
+      label.textContent = `${name}${id === me ? ' (você)' : ''}${id === r?.last?.hostId ? ' · anfitrião' : ''}`;
+      li.append(label);
+      if (amHost && id !== me) {
+        const kick = document.createElement('button');
+        kick.className = 'kick';
+        kick.setAttribute('aria-label', `Remover ${name} da sala`);
+        kick.title = `Remover ${name} da sala`;
+        kick.innerHTML = '<svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg>'; // static markup only
+        kick.addEventListener('click', () => r.host?.kick(id));
+        li.append(kick);
+      }
+      return li;
+    }),
+  );
 }
 
 function toggleAudience(open = $('audience-panel').hidden) {
@@ -487,25 +726,34 @@ function toggleAudience(open = $('audience-panel').hidden) {
   pref.set('audience', open ? '1' : '');
 }
 
-// Leave fullscreen so the viewer actually sees why the screen went black.
-function endWatch(message) {
+// Leaves everything; the room view stays with the message so people see why it ended.
+function endRoom(message = '') {
+  const r = room;
+  if (!r) return;
+  if (broadcaster) stopBroadcast(); // while room is set, so the unshare still goes out
+  room = null;
+  stopWatching(r);
+  if (!$('picker').hidden) show('room'); // e.g. removed while choosing a screen: show why
+  r.host?.stop();
+  try {
+    if (r.conn?.open) r.conn.send({ type: 'leave' });
+  } catch {
+    // the room host is gone already
+  }
+  setTimeout(() => r.peer?.destroy(), 300); // let the goodbye go out first
   setStatus(message);
-  renderAudience([]);
+  renderRoom();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function leaveRoom() {
+  endRoom();
+  show('home');
 }
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else $('stage').requestFullscreen().catch(() => {});
-}
-
-function leave() {
-  if (viewerPeer instanceof Peer) viewerPeer.destroy();
-  viewerPeer = null;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  $('remote').srcObject = null;
-  renderAudience([]);
-  show('home');
 }
 
 function applyVolume() {
@@ -546,10 +794,12 @@ window.desktop.onUpdateReady((version) => {
 });
 $('update-install').addEventListener('click', async () => {
   // Live right now? Restarting drops every friend: ask for a second, deliberate click.
-  if (broadcaster && !confirmLive) {
+  if (room && !confirmLive) {
     confirmLive = true;
-    $('update-text').textContent = 'Você está transmitindo: atualizar agora encerra a transmissão para todo mundo.';
-    $('update-install').textContent = 'Encerrar e atualizar';
+    $('update-text').textContent = broadcaster
+      ? 'Você está compartilhando: atualizar agora tira a sua tela do ar e você da sala.'
+      : 'Você está numa sala: atualizar agora tira você dela.';
+    $('update-install').textContent = 'Sair e atualizar';
     return;
   }
   $('update-install').disabled = true;
@@ -566,10 +816,11 @@ $('update-install').addEventListener('click', async () => {
 $('update-later').addEventListener('click', () => ($('update-banner').hidden = true));
 
 // ---------- wiring ----------
-$('go-host').addEventListener('click', openPicker);
+$('create-room').addEventListener('click', createRoom);
+$('share-start').addEventListener('click', openPicker);
 $('picker-refresh').addEventListener('click', openPicker);
 $('picker-back').addEventListener('click', () => {
-  show(switching && broadcaster ? 'live' : 'home');
+  show(room ? 'room' : 'home');
   switching = false;
 });
 $('switch-source').addEventListener('click', () => {
@@ -579,8 +830,8 @@ $('switch-source').addEventListener('click', () => {
 $('audience-toggle').addEventListener('click', () => toggleAudience());
 $('stop').addEventListener('click', stopBroadcast);
 $('copy').addEventListener('click', copyCode);
-$('join-form').addEventListener('submit', watch);
-$('leave').addEventListener('click', leave);
+$('join-form').addEventListener('submit', joinRoom);
+$('leave').addEventListener('click', leaveRoom);
 $('fullscreen').addEventListener('click', toggleFullscreen);
 $('remote').addEventListener('dblclick', toggleFullscreen);
 $('volume').addEventListener('input', () => {
@@ -596,7 +847,7 @@ $('mic').addEventListener('change', () => pref.set('mic', $('mic').value));
 $('output-scope').addEventListener('change', () => pref.set('outputScope', $('output-scope').value));
 navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
 document.addEventListener('keydown', (e) => {
-  if (!$('watch').hidden && (e.key === 'f' || e.key === 'F') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
+  if (!$('room').hidden && e.target.tagName !== 'INPUT' && (e.key === 'f' || e.key === 'F') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
 });
 document.addEventListener('fullscreenchange', () => {
   const fs = Boolean(document.fullscreenElement);

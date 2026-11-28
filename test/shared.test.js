@@ -162,7 +162,7 @@ test('stop closes every call, stops capture, destroys the peer and ignores late 
 });
 
 test('errorMessage has a friendly default', () => {
-  assert.match(errorMessage('peer-unavailable'), /Código não encontrado/);
+  assert.match(errorMessage('peer-unavailable'), /Sala não encontrada/);
   assert.match(errorMessage('whatever'), /Tente de novo/);
 });
 
@@ -311,4 +311,134 @@ test('isKickedMessage recognizes only the kick notice', () => {
   assert.ok(!isKickedMessage({ type: 'viewers', names: [] }));
   assert.ok(!isKickedMessage(null));
   assert.ok(!isKickedMessage('kicked'));
+});
+
+// ---------- room ----------
+const shared = require('../src/shared');
+const CODE = 'k7mq2xpa9d';
+const SHARE_A = shared.sharerPeerId(CODE, 'abcdefghjk');
+const SHARE_B = shared.sharerPeerId(CODE, 'mnpqrstuvw');
+
+function roomSetup() {
+  const peer = new FakePeer();
+  const snaps = [];
+  const room = new shared.RoomHost(peer, CODE, 'owner', { onChange: (s) => snaps.push(s), kickCloseDelayMs: 0, disconnectGraceMs: 20 });
+  const join = (id, name) => {
+    const conn = new FakeConn(id, { name });
+    conn.peerConnection = Object.assign(new EventTarget(), { connectionState: 'new' });
+    peer.emit('connection', conn);
+    conn.emit('open');
+    return conn;
+  };
+  const last = () => snaps.at(-1);
+  return { peer, room, join, last };
+}
+
+test('sharer peer ids live inside the room and are checked strictly', () => {
+  assert.ok(shared.isSharerPeerId(CODE, SHARE_A));
+  assert.ok(!shared.isSharerPeerId('zzzzzzzzzz', SHARE_A)); // another room
+  assert.ok(!shared.isSharerPeerId(CODE, peerIdFor(CODE))); // the room itself
+  assert.ok(!shared.isSharerPeerId(CODE, SHARE_A + 'x'));
+  assert.ok(!shared.isSharerPeerId(CODE, shared.sharerPeerId(CODE, 'ABCDEFGHJK')));
+  assert.ok(!shared.isSharerPeerId(CODE, 42));
+});
+
+test('room host lists members in join order, shares and unshares, and everyone gets the snapshot', () => {
+  const { join, last } = roomSetup();
+  const owner = join('owner', 'Ana');
+  const beto = join('beto', 'Beto\u0000');
+  beto.emit('data', { type: 'share', peerId: SHARE_A, label: '  VALORANT  ' });
+  assert.deepEqual(last(), {
+    type: 'room',
+    hostId: 'owner',
+    members: [{ id: 'owner', name: 'Ana' }, { id: 'beto', name: 'Beto' }],
+    sharers: [{ id: 'beto', name: 'Beto', peerId: SHARE_A, label: 'VALORANT' }],
+  });
+  assert.deepEqual(owner.sent.at(-1), last());
+  owner.emit('data', { type: 'share', peerId: SHARE_A, label: 'stolen' }); // someone else's sharer id
+  owner.emit('data', { type: 'share', peerId: 'telao-other', label: 'x' }); // outside the room
+  assert.equal(last().sharers.length, 1);
+  beto.emit('data', { type: 'unshare' });
+  assert.deepEqual(last().sharers, []);
+});
+
+test('room host drops members that leave or whose connection dies; the room stays open with nobody sharing', async () => {
+  const { join, last } = roomSetup();
+  join('owner', 'Ana');
+  const beto = join('beto', 'Beto');
+  const caio = join('caio', 'Caio');
+  caio.emit('data', { type: 'share', peerId: SHARE_B, label: 'x' });
+  beto.close();
+  assert.deepEqual(last().members.map((m) => m.id), ['owner', 'caio']);
+  caio.peerConnection.connectionState = 'disconnected';
+  caio.peerConnection.dispatchEvent(new Event('connectionstatechange'));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [] });
+});
+
+test('the room host can kick (members cannot ask for it); the kicked member is told and sharers are asked to cut them', () => {
+  const { join, last, room } = roomSetup();
+  join('owner', 'Ana');
+  const beto = join('beto', 'Beto');
+  const caio = join('caio', 'Caio');
+  beto.emit('data', { type: 'kick', peerId: 'caio' }); // not a member message
+  assert.equal(last().members.length, 3);
+  assert.equal(room.kick('caio'), true);
+  assert.deepEqual(caio.sent.at(-1), { type: 'kicked' });
+  assert.ok(caio.sent.every((m) => m.type !== 'kick'));
+  assert.ok(beto.sent.some((m) => m.type === 'kick' && m.peerId === 'caio'));
+  assert.deepEqual(last().members.map((m) => m.id), ['owner', 'beto']);
+  assert.equal(room.kick('owner'), false); // the owner cannot be kicked
+});
+
+test('member-side room parsing keeps only the expected shape', () => {
+  const ok = shared.parseRoomMessage(
+    {
+      type: 'room',
+      hostId: 'owner',
+      members: [{ id: 'owner', name: '<b>Ana</b>' }, { id: 7 }, null],
+      sharers: [{ id: 'owner', name: 'Ana', peerId: SHARE_A, label: 'x'.repeat(200) }, { id: 'b', peerId: 'telao-evil', label: 'y' }],
+    },
+    CODE,
+  );
+  assert.deepEqual(ok.members, [{ id: 'owner', name: '<b>Ana</b>' }]); // text only: rendered with textContent
+  assert.equal(ok.sharers.length, 1);
+  assert.equal(ok.sharers[0].label.length, 60);
+  assert.equal(shared.parseRoomMessage({ type: 'room', hostId: 'x', members: 'no', sharers: [] }, CODE), null);
+  assert.equal(shared.parseRoomMessage({ type: 'viewers', names: [] }, CODE), null);
+  assert.equal(shared.parseKickNotice({ type: 'kick', peerId: 'caio' }), 'caio');
+  assert.equal(shared.parseKickNotice({ type: 'kick', peerId: {} }), null);
+});
+
+test('the oldest member other than the host takes over; nobody left means the room ends', () => {
+  const room = { hostId: 'owner', members: [{ id: 'owner' }, { id: 'beto' }, { id: 'caio' }] };
+  assert.equal(shared.nextHost(room), 'beto');
+  assert.equal(shared.nextHost({ hostId: 'owner', members: [{ id: 'owner' }] }), null);
+  assert.equal(shared.nextHost(null), null);
+});
+
+test('a member saying goodbye leaves at once; a stopping room host tells everyone before closing', async () => {
+  const { join, last, room, peer } = roomSetup();
+  const owner = join('owner', 'Ana');
+  const beto = join('beto', 'Beto');
+  beto.emit('data', { type: 'share', peerId: SHARE_A, label: 'x' });
+  beto.emit('data', { type: 'leave' });
+  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [] });
+  room.stop();
+  assert.deepEqual(owner.sent.at(-1), { type: 'host-left' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(owner.closed && peer.destroyed);
+});
+
+test('after a handoff, a screen id from the last list stays with its owner', () => {
+  const peer = new FakePeer();
+  const snaps = [];
+  const prev = { hostId: 'old', members: [], sharers: [{ id: 'beto', peerId: SHARE_A, name: 'Beto', label: 'x' }] };
+  new shared.RoomHost(peer, CODE, 'caio', { onChange: (s) => snaps.push(s), prev });
+  const join = (id) => { const c = new FakeConn(id, { name: id }); peer.emit('connection', c); c.emit('open'); return c; };
+  const caio = join('caio');
+  caio.emit('data', { type: 'share', peerId: SHARE_A, label: 'fake' }); // Caio reconnects first and tries Beto's screen id
+  assert.deepEqual(snaps.at(-1).sharers, []);
+  join('beto').emit('data', { type: 'share', peerId: SHARE_A, label: 'VALORANT' });
+  assert.deepEqual(snaps.at(-1).sharers, [{ id: 'beto', name: 'beto', peerId: SHARE_A, label: 'VALORANT' }]);
 });

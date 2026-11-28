@@ -26,11 +26,16 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H19 | Como quem assiste, escolho onde o som toca | Lista de saídas (fone, caixas), lembrada entre usos; se o dispositivo sumir, volta para a padrão |
 | H20 | O app se atualiza sozinho | Instalador por usuário (sem administrador); ao abrir, o app confere a última versão no GitHub, baixa em segundo plano e mostra "Reiniciar e atualizar" (ou instala ao fechar); offline, segue funcionando |
 | H21 | Como quem transmite, expulso alguém da sala | Botão × em cada nome da lista; a pessoa perde o vídeo na hora e vê "Você foi removido da sala…"; a lista atualiza para todos; sem banimento (pode reentrar com o código) |
+| H22 | Sala estilo Google Meet (v0.6) | "Criar sala" gera um código; quem entra (apelido + código) vê quem está na sala e quem compartilha; qualquer um pode "Compartilhar minha tela"; a sala continua aberta sem ninguém compartilhando ("Ninguém está compartilhando…") e só termina quando o último sai |
+| H23 | Assistir uma tela por vez e trocar | Cada tela compartilhada vira um chip "Nome · janela"; quem entra assiste a primeira automaticamente; clicar em outro chip troca de tela; se a tela assistida sai, passa para a próxima ou mostra "Ninguém está compartilhando" |
+| H24 | O anfitrião passa o posto adiante | Se o anfitrião sair (ou cair), quem entrou primeiro depois dele assume em até ~15 s; quem assiste não perde o vídeo; quem compartilha continua no ar; o novo anfitrião ganha o × para expulsar |
+| H25 | Ver e ajustar o desempenho | Painel "Diagnóstico" (placa de vídeo ou processador, fps, o que limita); "Ocultar preview"; H.264 por hardware e som estéreo 128 kbps |
+
+A H2, a H6, a H9, a H15 e a H21 passam a valer dentro da sala da H22: parar de compartilhar não fecha a sala, e quem expulsa é o anfitrião da sala.
 
 **Fora do escopo:** chat, voz, contas/login, gravação, link pelo navegador (fica para depois, ver ADR 0001), instalador assinado.
 
 ## Telas
-1. **Início:** dois cartões, "Transmitir" (botão "Escolher o que mostrar") e "Assistir" (campo de código + botão).
+1. **Início:** dois cartões, "Criar uma sala" e "Entrar numa sala" (apelido + código + "Assistir em tela cheia").
 2. **Escolha:** grade de miniaturas, caixa de som, dica do VALORANT ("Janela em tela cheia"), Voltar e Atualizar lista.
-3. **Ao vivo:** código grande + Copiar, contador, prévia e "Parar transmissão".
-4. **Assistindo:** vídeo, status, Tela cheia e Sair.
+3. **Sala:** barra com Sair da sala, status, código + Copiar, "Na sala (N)", saída de som, volume e Tela cheia; chips das telas e "Compartilhar minha tela"; o vídeo (com a lista de quem está na sala por cima); abaixo, quando você compartilha, o painel "Você está compartilhando" com Trocar o que mostrar, Parar de compartilhar, quem assiste a sua tela, preview e Diagnóstico.

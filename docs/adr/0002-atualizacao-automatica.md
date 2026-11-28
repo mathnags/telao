@@ -14,7 +14,7 @@ O fundador quer que os amigos não precisem baixar cada versão nova. O `.exe` p
 Sem assinatura, o `electron-updater` só confere o **sha512 que vem no próprio `latest.yml` da release**. Ou seja: **quem conseguir publicar uma release no repositório consegue instalar código no PC de todos os amigos**, em silêncio, inclusive ao fecharem o app. O canal em si é seguro: HTTPS, repositório público, e o downgrade é bloqueado.
 
 ## Mitigações
-- **2FA** na conta do GitHub do fundador. É a mitigação mais importante. Em 2026-11-27 ainda **não estava ativo**, e o fundador vai ativá-lo.
+- **2FA** na conta do GitHub do fundador. É a mitigação mais importante. **Ativado** pelo fundador em 2026-11-28.
 - **Proteger as tags `v*`**: **feito** em 2026-11-27 com o ruleset "Protect release tags" (id 28269443). Ele bloqueia criar, alterar e apagar `refs/tags/v*`; só o papel Admin do repositório (o fundador) pode contornar.
 - Opcional: um **environment** com aprovação manual no job de release.
 - Se um dia houver certificado: configurar `publisherName`, e o `electron-updater` passa a verificar a assinatura também.

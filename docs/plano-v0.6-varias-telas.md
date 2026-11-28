@@ -1,10 +1,11 @@
 # Plano v0.6 — várias telas na mesma sala (esqueleto)
 
-**Estado:** rascunho, ainda não implementado. Falta o fundador confirmar o formato: o padrão assumido aqui é **uma tela por vez**; a grade com todas as telas fica como opção futura.
+**Estado:** implementado no formato **uma tela por vez** (lotes 10 e 11). A grade com todas as telas fica como opção futura.
 
 ## Andamento
 - **Lote 10 (2026-11-28), feito:** o bug da lista de espectadores, o som (estéreo a 128 kbps, sem filtros de voz), o H.264 (o smoke mostrou o codificador NVIDIA por hardware), o painel "Diagnóstico" e o botão "Ocultar preview" na tela ao vivo. Ver `docs/revisoes/2026-11-28-lote10-som-desempenho.md`.
-- **Falta:** a sala com várias telas (tarefas 1 a 7 abaixo), a qualidade limitada com muitos espectadores e o teste de captura WGC.
+- **Lote 11 (2026-11-28), feito:** a sala com várias telas (tarefas 1 a 6): criar e entrar, chips das telas, compartilhar sem fechar a sala, expulsar pelo anfitrião e a sucessão do anfitrião sem cortar o vídeo. De quebra, foi corrigido um bug: depois do `destroy()`, o peer do PeerJS reconectava e segurava o id. Ver `docs/revisoes/2026-11-28-lote11-sala.md`.
+- **Falta:** a qualidade limitada com muitos espectadores, o teste de captura WGC e o diagnóstico do lado de quem assiste. Limites aceitos: não há banimento (quem é expulso pode voltar com o código), nem segundo sucessor (se o sucessor também cair, a sala termina), nem limite de ritmo de mensagens.
 
 ## Ideia central (reaproveitar o que já existe)
 - **Modelo "Google Meet"** (pedido do fundador): o anfitrião cria a sala, os outros entram e qualquer um pode compartilhar a tela. **A sala continua aberta mesmo quando ninguém está compartilhando**: ela só acaba quando a última pessoa sai. Se o anfitrião sair, o posto passa para outra pessoa (ver tarefa 5). Sem ninguém transmitindo, o palco mostra "Ninguém está compartilhando — clique em Compartilhar minha tela".

@@ -50,19 +50,19 @@
       <div class="home-grid">
         <section class="panel host-panel" aria-labelledby="host-title">
           <div class="screen-art" aria-hidden="true"><svg aria-hidden="true" focusable="false" class="icon icon-xl"><use href="#i-cast" /></svg></div>
-          <h2 id="host-title">Transmitir</h2>
-          <p class="muted">Escolha uma tela ou janela, mande o código no Discord e pronto.</p>
-          <button id="go-host" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Escolher o que mostrar</button>
+          <h2 id="host-title">Criar uma sala</h2>
+          <p class="muted">Abra a sala, mande o código no Discord e qualquer um ali dentro pode mostrar a tela.</p>
+          <button id="create-room" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
         </section>
         <section class="panel" aria-labelledby="watch-title">
-          <h2 id="watch-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Assistir</h2>
+          <h2 id="watch-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar numa sala</h2>
           <form id="join-form">
             <label for="nickname">Seu apelido</label>
             <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />
-            <label for="code">Código da transmissão</label>
+            <label for="code">Código da sala</label>
             <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
             <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
-            <button class="primary" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Assistir</button>
+            <button class="primary" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar</button>
           </form>
         </section>
       </div>
@@ -108,39 +108,16 @@
       <p id="picker-error" class="error" role="alert"></p>
     </main>
 
-    <main id="live" class="view" hidden>
+    <main id="room" class="view wide" hidden>
       <header class="bar">
-        <span class="on-air"><span class="dot" aria-hidden="true"></span>No ar</span>
-        <span class="spacer"></span>
-        <button id="switch-source" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
-        <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar transmissão</button>
-      </header>
-      <section class="ticket" aria-label="Código para os amigos">
-        <span class="muted">Código para a galera</span>
-        <output id="room-code" class="code"></output>
-        <button id="copy" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar</span></button>
-      </section>
-      <p id="live-info" class="muted small"></p>
-      <section class="audience" aria-live="polite">
-        <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém ainda. Manda o código no Discord.</span></p>
-        <ul id="viewer-list"></ul>
-      </section>
-      <div class="preview-bar">
-        <button id="preview-toggle" class="ghost" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><span class="label">Ocultar preview</span></button>
-      </div>
-      <video id="preview" muted autoplay playsinline></video>
-      <details id="diag" class="diag">
-        <summary class="muted small">Diagnóstico</summary>
-        <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
-      </details>
-      <p id="live-error" class="error" role="alert"></p>
-    </main>
-
-    <main id="watch" class="view wide" hidden>
-      <header class="bar">
-        <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg>Sair</button>
+        <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg>Sair da sala</button>
         <h2 id="watch-status" class="status">Conectando…</h2>
-        <button id="audience-toggle" class="ghost" aria-expanded="true" aria-controls="audience-panel"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span class="label">Quem assiste (0)</span></button>
+        <span class="ticket">
+          <span class="muted small">Código</span>
+          <output id="room-code" class="code"></output>
+          <button id="copy" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar</span></button>
+        </span>
+        <button id="audience-toggle" class="ghost" aria-expanded="true" aria-controls="audience-panel"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span class="label">Na sala (0)</span></button>
         <label class="sink" for="sink" title="Onde o som da transmissão toca">
           <svg aria-hidden="true" focusable="false" class="icon"><use href="#i-headphones" /></svg><span class="sr-only">Saída de som</span>
           <select id="sink"><option value="">Saída padrão</option></select>
@@ -149,11 +126,39 @@
         <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
         <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
       </header>
+      <nav class="sharers" aria-label="Telas compartilhadas">
+        <ul id="sharer-list"></ul>
+        <button id="share-start" class="primary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Compartilhar minha tela</button>
+      </nav>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
-        <ul id="audience-panel" class="audience-panel" aria-label="Quem está assistindo"></ul>
+        <p id="stage-empty" class="stage-empty">Ninguém está compartilhando. Clique em <strong>Compartilhar minha tela</strong>.</p>
+        <ul id="audience-panel" class="audience-panel" aria-label="Quem está na sala"></ul>
       </div>
       <p class="muted small">Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc.</p>
+
+      <section id="live" class="my-share panel" aria-labelledby="my-share-title" hidden>
+        <header class="bar">
+          <span class="on-air"><span class="dot" aria-hidden="true"></span><span id="my-share-title">Você está compartilhando</span></span>
+          <span class="spacer"></span>
+          <button id="switch-source" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
+          <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar de compartilhar</button>
+        </header>
+        <p id="live-info" class="muted small"></p>
+        <section class="audience" aria-live="polite">
+          <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo a sua tela ainda.</span></p>
+          <ul id="viewer-list"></ul>
+        </section>
+        <div class="preview-bar">
+          <button id="preview-toggle" class="ghost" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><span class="label">Ocultar preview</span></button>
+        </div>
+        <video id="preview" muted autoplay playsinline></video>
+        <details id="diag" class="diag">
+          <summary class="muted small">Diagnóstico</summary>
+          <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
+        </details>
+        <p id="live-error" class="error" role="alert"></p>
+      </section>
     </main>
 
     <aside id="update-banner" class="update-banner" role="status" hidden>
