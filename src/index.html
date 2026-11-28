@@ -89,38 +89,45 @@
         <h2 id="picker-title">O que você quer mostrar?</h2>
         <button id="picker-refresh" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-refresh" /></svg>Atualizar lista</button>
       </header>
-      <div class="options">
-        <fieldset>
-          <legend><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Som</legend>
-          <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
-          <label class="check"><input type="radio" name="audio" value="window" /> Só o som da janela escolhida (ex.: só o jogo)</label>
-          <label class="check"><input type="radio" name="audio" value="system" /> Som do PC (inclui chamadas de voz)</label>
-          <label class="sub" for="output-scope">
-            De qual saída
-            <select id="output-scope">
-              <option value="default">Saída padrão do Windows</option>
-              <option value="all">Todas as saídas (fone e caixas)</option>
-            </select>
-          </label>
-        </fieldset>
-        <div class="option-stack">
-          <label class="select" for="mic">
-            <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-mic" /></svg>Microfone</span>
-            <select id="mic"><option value="">Nenhum</option></select>
-          </label>
-          <label class="select" for="quality">
-            <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-gauge" /></svg>Qualidade</span>
-            <select id="quality"></select>
-          </label>
-        </div>
-      </div>
-      <p class="muted small">
-        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Som do PC"). No som do PC, as vozes da chamada também vão e a galera pode ouvir eco.
-        No VALORANT, use o modo "Janela em tela cheia"; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
-      </p>
-      <div id="sources" class="grid" role="group" aria-label="Telas e janelas"></div>
+      <p id="picker-hint" class="muted small" hidden>Se o som da janela não chegar, use "Som do PC". No VALORANT, use o modo "Janela em tela cheia": na tela cheia exclusiva a captura pode ficar preta.</p>
       <p id="picker-error" class="error" role="alert"></p>
+      <div id="sources" role="group" aria-label="Telas e janelas">
+        <section id="screens-group" class="source-group" aria-labelledby="screens-title" hidden>
+          <h3 id="screens-title" class="group-title">Telas</h3>
+          <div id="screens" class="grid"></div>
+        </section>
+        <section id="windows-group" class="source-group" aria-labelledby="windows-title" hidden>
+          <h3 id="windows-title" class="group-title">Janelas</h3>
+          <div id="windows" class="grid"></div>
+        </section>
+      </div>
       <footer class="picker-actions">
+        <div class="menu-anchor">
+          <button id="options-toggle" class="ghost" aria-expanded="false" aria-controls="options-pop"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg><span class="sr-only">Som e qualidade: </span><span id="options-summary">Sem som · Automático</span></button>
+          <div id="options-pop" class="popover glass up" role="group" aria-label="Som e qualidade" tabindex="-1" hidden>
+            <fieldset>
+              <legend>Som</legend>
+              <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
+              <label class="check"><input type="radio" name="audio" value="window" /> Só o som da janela escolhida (ex.: só o jogo)</label>
+              <label class="check"><input type="radio" name="audio" value="system" /> Som do PC (inclui chamadas de voz)</label>
+              <label class="sub" for="output-scope">
+                De qual saída
+                <select id="output-scope">
+                  <option value="default">Saída padrão do Windows</option>
+                  <option value="all">Todas as saídas (fone e caixas)</option>
+                </select>
+              </label>
+            </fieldset>
+            <label class="select" for="mic">
+              <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-mic" /></svg>Microfone</span>
+              <select id="mic"><option value="">Nenhum</option></select>
+            </label>
+            <label class="select" for="quality">
+              <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-gauge" /></svg>Qualidade</span>
+              <select id="quality"></select>
+            </label>
+          </div>
+        </div>
         <span id="picked-name" class="muted">Escolha uma tela ou janela acima.</span>
         <button id="share-confirm" class="primary big" aria-describedby="picked-name" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Compartilhar tela</button>
       </footer>
@@ -129,48 +136,57 @@
     <main id="room" class="view wide" hidden>
       <header class="bar">
         <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg>Sair da sala</button>
-        <h2 id="watch-status" class="status">Conectando…</h2>
+        <span id="watch-status" class="status" role="status" aria-live="polite">Conectando…</span>
+        <span class="spacer"></span>
         <span class="ticket">
           <span class="muted small">Código</span>
           <output id="room-code" class="code"></output>
           <button id="copy" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar</span></button>
         </span>
         <button id="audience-toggle" class="ghost" aria-expanded="true" aria-controls="audience-panel"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span class="label">Na sala (0)</span></button>
-        <label class="sink" for="sink" title="Onde o som da transmissão toca">
-          <svg aria-hidden="true" focusable="false" class="icon"><use href="#i-headphones" /></svg><span class="sr-only">Saída de som</span>
-          <select id="sink"><option value="">Saída padrão</option></select>
-        </label>
-        <button id="mute" class="ghost icon-only" aria-pressed="false" aria-label="Mudo" title="Mudo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg></button>
-        <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" />
-        <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Atalhos: F ou clique duplo no vídeo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
+        <div class="menu-anchor">
+          <button id="sound-toggle" class="ghost icon-only" aria-expanded="false" aria-controls="sound-pop" aria-label="Som" title="Som: volume, mudo e saída"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg></button>
+          <div id="sound-pop" class="popover glass" role="group" aria-label="Som" tabindex="-1" hidden>
+            <button id="mute" class="ghost" aria-pressed="false"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Mudo</button>
+            <label for="volume">Volume</label>
+            <input id="volume" type="range" min="0" max="100" step="1" value="100" />
+            <label for="sink">Saída de som</label>
+            <select id="sink"><option value="">Saída padrão</option></select>
+          </div>
+        </div>
+        <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc."><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
       </header>
       <nav class="sharers" aria-label="Telas compartilhadas">
         <ul id="sharer-list"></ul>
         <button id="share-start" class="primary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Compartilhar minha tela</button>
+        <div id="my-live" class="my-live" hidden>
+          <span class="on-air"><span class="dot" aria-hidden="true"></span><span id="on-air-text">Você está no ar · 0 assistindo</span></span>
+          <button id="switch-source" class="secondary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
+          <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar de compartilhar</button>
+        </div>
       </nav>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
         <p id="stage-empty" class="stage-empty">Ninguém está compartilhando. Clique em <strong>Compartilhar minha tela</strong>.</p>
+        <!-- Our own broadcast: the whole stage when nobody else is on, a corner thumbnail while we watch a friend. -->
+        <div id="self" class="self" hidden>
+          <video id="preview" muted autoplay playsinline></video>
+          <span class="self-badge glass">Sua tela · ao vivo</span>
+          <button id="preview-toggle" class="glass" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg><span class="label">Ocultar preview</span></button>
+        </div>
+        <div id="room-ended" class="stage-empty ended-box" hidden>
+          <p id="room-ended-text"></p>
+          <button id="room-ended-back" class="primary big">Voltar ao início</button>
+        </div>
         <ul id="audience-panel" class="audience-panel" aria-label="Quem está na sala"></ul>
       </div>
-      <p class="muted small">Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc.</p>
 
-      <section id="live" class="my-share panel" aria-labelledby="my-share-title" hidden>
-        <header class="bar">
-          <span class="on-air"><span class="dot" aria-hidden="true"></span><span id="my-share-title">Você está compartilhando</span></span>
-          <span class="spacer"></span>
-          <button id="switch-source" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
-          <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar de compartilhar</button>
-        </header>
+      <section id="live" class="my-share panel" aria-label="Sua transmissão" hidden>
         <p id="live-info" class="muted small"></p>
         <section class="audience" aria-live="polite">
           <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo a sua tela ainda.</span></p>
           <ul id="viewer-list"></ul>
         </section>
-        <div class="preview-bar">
-          <button id="preview-toggle" class="ghost" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><span class="label">Ocultar preview</span></button>
-        </div>
-        <video id="preview" muted autoplay playsinline></video>
         <details id="diag" class="diag">
           <summary class="muted small">Diagnóstico</summary>
           <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>

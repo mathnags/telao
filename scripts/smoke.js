@@ -337,7 +337,8 @@ app.whenReady().then(async () => {
     if ((await betoFrames()) <= fBefore) throw new Error('Beto stopped receiving Caio during the host change');
     if (!(await js(beto, "document.querySelectorAll('#audience-panel .kick').length === 1"))) throw new Error('new room host cannot kick');
     // Caio was watching Host's screen: she must let it go, not keep dialing a peer that is gone.
-    await until(caio, "!room.watching && !document.getElementById('stage-empty').hidden", 15000);
+    // Caio shares, so with nothing to watch her stage shows her own screen (full size, not the corner thumbnail).
+    await until(caio, "!room.watching && !document.getElementById('self').hidden && !document.getElementById('self').classList.contains('pip')", 15000);
     for (let i = 0; i < 6; i++, await wait(500)) if (await js(caio, 'Boolean(room.watching)')) throw new Error("Caio keeps reconnecting to the departed host's screen");
     console.log('room host left: Beto took over, Caio still sharing, Beto kept watching, Caio dropped the old screen');
     await js(caio, "document.getElementById('leave').click()");
