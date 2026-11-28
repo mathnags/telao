@@ -35,30 +35,53 @@
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
     </svg>
 
-    <main id="home" class="view intro">
-      <header class="brand">
+    <main id="home" class="intro">
+      <!-- Left: the stage, a lit screen in a dark room. Right: everything you do, top to bottom. -->
+      <section class="stage-side" aria-labelledby="home-title">
         <img class="logo" src="icon.svg" alt="" />
-        <h1>Telão</h1>
-      </header>
-      <div class="home-grid">
-        <section class="panel host-panel" aria-labelledby="host-title">
-          <h2 id="host-title">Criar uma sala</h2>
-          <p class="muted">Abra a sala, mande o código para a galera e qualquer um ali dentro pode mostrar a tela.</p>
-          <button id="create-room" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
-        </section>
-        <section class="panel" aria-labelledby="watch-title">
-          <h2 id="watch-title">Entrar numa sala</h2>
-          <form id="join-form">
+        <div class="stage-center">
+        <div class="big-screen" aria-hidden="true">
+          <span class="big-screen__glass">
+            <span class="big-screen__live"><span class="dot"></span>Ao vivo</span>
+            <span class="big-screen__window"><span></span><span></span><span></span></span>
+          </span>
+          <span class="big-screen__stand"></span><span class="big-screen__base"></span>
+        </div>
+        <div class="stage-copy">
+          <h1 id="home-title">Telão</h1>
+          <p class="lede">Sua tela no telão da galera. Crie uma sala, mande o código e qualquer um ali dentro mostra a tela.</p>
+          <ul class="facts">
+            <li><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg>Sem cadastro</li>
+            <li><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Direto de PC para PC</li>
+            <li><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Com o som do PC ou só do jogo</li>
+          </ul>
+        </div>
+        </div>
+      </section>
+      <section class="action-side" aria-label="Começar">
+        <div class="action-stack">
+          <div class="field">
             <label for="nickname">Seu apelido</label>
             <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />
-            <label for="code">Código da sala</label>
-            <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
-            <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
-            <button class="primary" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar</button>
-          </form>
-        </section>
-      </div>
-      <p id="home-error" class="error" role="alert"></p>
+          </div>
+          <div class="action">
+            <h2 id="host-title">Criar uma sala</h2>
+            <p class="muted">Você vira o anfitrião e recebe o código para mandar.</p>
+            <button id="create-room" class="primary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
+          </div>
+          <div class="or" aria-hidden="true"><span>ou</span></div>
+          <div class="action">
+            <h2 id="watch-title">Entrar numa sala</h2>
+            <form id="join-form">
+              <label for="code">Código da sala</label>
+              <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
+              <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
+              <button class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar</button>
+            </form>
+          </div>
+          <p id="home-error" class="error" role="alert"></p>
+        </div>
+      </section>
     </main>
 
     <main id="picker" class="view" hidden>
