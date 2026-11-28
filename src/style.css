@@ -99,7 +99,6 @@ input::placeholder { color: var(--muted); }
 /* ---------- home ---------- */
 .brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; margin: 24px 0 40px; }
 .logo { width: 88px; height: 88px; flex: none; }
-.brand p { margin: 0; font-size: 17px; }
 
 .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; max-width: 820px; margin: 0 auto; }
 @media (max-width: 760px) { .home-grid { grid-template-columns: 1fr; } }
