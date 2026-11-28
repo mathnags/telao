@@ -125,7 +125,14 @@
         <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém ainda. Manda o código no Discord.</span></p>
         <ul id="viewer-list"></ul>
       </section>
+      <div class="preview-bar">
+        <button id="preview-toggle" class="ghost" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><span class="label">Ocultar preview</span></button>
+      </div>
       <video id="preview" muted autoplay playsinline></video>
+      <details id="diag" class="diag">
+        <summary class="muted small">Diagnóstico</summary>
+        <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
+      </details>
       <p id="live-error" class="error" role="alert"></p>
     </main>
 

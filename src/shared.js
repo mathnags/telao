@@ -49,13 +49,41 @@
     if (!data || data.type !== 'viewers' || !Array.isArray(data.names)) return null;
     return data.names.slice(0, MAX_LISTED).map(sanitizeName);
   }
+  // WebRTC's defaults suit voice: Opus in mono at ~32 kbps muffles game sound. Ask for stereo at
+  // 128 kbps, and list H.264 first so Windows can encode on the GPU (VP8/VP9 run on the CPU).
+  const AUDIO_BPS = 128000;
+  function tuneSdp(sdp) {
+    const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
+    const lines = sdp.split(eol);
+    const payloads = (re) => new Set(lines.map((l) => l.match(re)?.[1]).filter(Boolean));
+    const opus = payloads(/^a=rtpmap:(\d+) opus\//i);
+    const h264 = payloads(/^a=rtpmap:(\d+) H264\//i);
+    return lines
+      .map((l) => {
+        const fmtp = l.match(/^a=fmtp:(\d+) (.*)$/);
+        if (fmtp && opus.has(fmtp[1])) {
+          const keep = fmtp[2].split(';').filter((p) => !/^\s*(stereo|sprop-stereo|maxaveragebitrate)=/.test(p));
+          return `a=fmtp:${fmtp[1]} ${[...keep, 'stereo=1', 'sprop-stereo=1', `maxaveragebitrate=${AUDIO_BPS}`].join(';')}`;
+        }
+        const video = l.match(/^(m=video \S+ \S+) (.*)$/);
+        if (video && h264.size) {
+          const list = video[2].split(' ');
+          return `${video[1]} ${[...list.filter((p) => h264.has(p)), ...list.filter((p) => !h264.has(p))].join(' ')}`;
+        }
+        return l;
+      })
+      .join(eol);
+  }
+
   const qualityFor = (key) => (Object.hasOwn(QUALITY, key) ? QUALITY[key] : QUALITY[DEFAULT_QUALITY]);
 
   // Host side: every viewer opens a data connection; the host answers by calling it with the stream.
   class Broadcaster {
     // kickCloseDelayMs: give the "you were removed" message time to reach the viewer before closing.
-    constructor(peer, stream, { onViewers = () => {}, onCall = () => {}, kickCloseDelayMs = 500 } = {}) {
+    // disconnectGraceMs: a viewer whose connection drops (app closed, network gone) is removed after this.
+    constructor(peer, stream, { onViewers = () => {}, onCall = () => {}, kickCloseDelayMs = 500, disconnectGraceMs = 5000 } = {}) {
       this.kickCloseDelayMs = kickCloseDelayMs;
+      this.disconnectGraceMs = disconnectGraceMs;
       this.peer = peer;
       this.stream = stream;
       this.onViewers = onViewers;
@@ -102,13 +130,15 @@
     #accept(conn) {
       conn.on('open', () => {
         if (this.stopped || this.calls.has(conn.peer)) return;
-        const call = this.peer.call(conn.peer, this.stream);
+        const call = this.peer.call(conn.peer, this.stream, { sdpTransform: tuneSdp });
         this.calls.set(conn.peer, call);
         this.names.set(conn.peer, sanitizeName(conn.metadata?.name));
         this.conns.set(conn.peer, conn);
         this.onCall(call);
         this.#changed();
+        let grace;
         const drop = () => {
+          clearTimeout(grace);
           if (this.calls.get(conn.peer) !== call) return;
           this.calls.delete(conn.peer);
           this.names.delete(conn.peer);
@@ -120,6 +150,13 @@
         call.on('close', drop);
         call.on('error', drop);
         conn.on('close', drop);
+        // PeerJS's close events often never fire when the viewer's app dies: watch the connection itself.
+        const pc = call.peerConnection;
+        pc?.addEventListener('connectionstatechange', () => {
+          clearTimeout(grace);
+          if (['failed', 'closed'].includes(pc.connectionState)) drop();
+          else if (pc.connectionState === 'disconnected') grace = setTimeout(drop, this.disconnectGraceMs);
+        });
       });
     }
 
@@ -182,6 +219,8 @@
     QUALITY,
     DEFAULT_QUALITY,
     qualityFor,
+    tuneSdp,
+    AUDIO_BPS,
     parseViewersMessage,
     isKickedMessage,
     MAX_LISTED,

@@ -131,6 +131,28 @@ app.whenReady().then(async () => {
     if (!viewerAudio && audio.startsWith('with')) throw new Error('host sends audio but viewer got no audio track');
     console.log('viewer receiving video:', size, '| audio tracks:', viewerAudio, '| host list:', names);
 
+    // Negotiated SDP: H.264 preferred for video, Opus stereo at 128 kbps (game sound was muffled in mono).
+    const sdp = await js(host, `(() => { const pc = [...broadcaster.calls.values()][0].peerConnection;
+      const first = pc.localDescription.sdp.match(/m=video \\S+ \\S+ (\\d+)/)[1];
+      const codec = pc.localDescription.sdp.match(new RegExp('a=rtpmap:' + first + ' ([^/]+)'))[1];
+      return codec + '|' + /stereo=1/.test(pc.remoteDescription.sdp); })()`);
+    if (sdp !== 'H264|true') throw new Error('SDP not tuned (first video codec | answer stereo): ' + sdp);
+    // Diagnostics panel shows what the encoder does (second sample has a bitrate).
+    await js(host, "document.getElementById('diag').open = true");
+    const diag = await until(host, "(t => /Vídeo:/.test(t) && /\\d+ kbps/.test(t) && t)(document.getElementById('diag-out').textContent)", 15000);
+    await js(host, "document.getElementById('diag').open = false");
+    console.log('SDP: H.264 first, stereo audio | diagnostics:\n  ' + diag.replace(/\n/g, '\n  '));
+    // Hiding the preview frees the host's GPU; friends keep receiving.
+    const framesNow = "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames";
+    await js(host, "document.getElementById('preview-toggle').click()");
+    if (!(await js(host, "document.getElementById('preview').hidden && !document.getElementById('preview').srcObject && document.getElementById('preview-toggle').textContent.includes('Mostrar')"))) throw new Error('preview not hidden');
+    const f0 = await js(viewer, framesNow);
+    await wait(1500);
+    if ((await js(viewer, framesNow)) <= f0) throw new Error('viewer stopped receiving with the preview hidden');
+    await js(host, "document.getElementById('preview-toggle').click()");
+    if (!(await js(host, "!document.getElementById('preview').hidden && document.getElementById('preview').srcObject === broadcaster.stream"))) throw new Error('preview not shown again');
+    console.log('preview hide/show OK, viewer kept receiving');
+
     // Viewers see who is watching too (collapsible panel, open by default).
     const audience = await until(viewer, "!document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').textContent.includes('(1)') && [...document.querySelectorAll('#audience-panel li')].map(li => li.textContent).join(',')");
     if (audience !== 'Smoke Tester') throw new Error('viewer audience list shows ' + audience);
@@ -221,6 +243,17 @@ app.whenReady().then(async () => {
     const msg = await js(viewer, "document.getElementById('watch-status').textContent");
     if (!msg.includes('removido')) throw new Error('kick message overwritten: ' + msg);
     console.log('kick: viewer sees "' + msg + '", host list empty');
+
+    // ---- phase 4: a viewer whose app dies (no "Sair") leaves the host list (regression from 0.5) ----
+    await js(viewer, "document.getElementById('leave').click()");
+    await wait(500);
+    await js(viewer, `document.getElementById('code').value = ${JSON.stringify(code2)}; document.getElementById('join-form').requestSubmit();`, true);
+    await until(host, "document.querySelectorAll('#viewer-list li').length === 1");
+    await until(viewer, "document.getElementById('watch-status').textContent === 'Assistindo'");
+    const t0 = Date.now();
+    viewer.webContents.forcefullyCrashRenderer();
+    await until(host, "document.querySelectorAll('#viewer-list li').length === 0", 20000);
+    console.log('crashed viewer left the host list after', ((Date.now() - t0) / 1000).toFixed(1) + 's');
     await js(host, "document.getElementById('stop').click()");
 
     console.log('SMOKE OK');

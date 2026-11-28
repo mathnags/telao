@@ -120,7 +120,8 @@ async function captureSource(source, mode, quality) {
     await window.desktop.chooseSource(source.id, m);
     // restrictOwnAudio makes Chromium use Windows process loopback, which works with 7.1 outputs
     // (plain device loopback fails there with AUDCLNT_E_UNSUPPORTED_FORMAT).
-    const audio = m !== 'none' && { restrictOwnAudio: true };
+    // Game sound is not a voice: no echo cancelling, noise removal or volume levelling (they muffle it).
+    const audio = m !== 'none' && { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     const fps = { ideal: quality.fps, max: quality.fps };
     return navigator.mediaDevices.getDisplayMedia({ video: { width: { max: quality.width }, height: { max: quality.height }, frameRate: fps }, audio });
   };
@@ -160,7 +161,9 @@ async function captureSource(source, mode, quality) {
   }
   if (!audio.length) audio.push(...ctx().createMediaStreamDestination().stream.getAudioTracks()); // silent
   try {
-    return { stream: buildOutgoing(video, audio), audioFailed, micFailed, micLabel };
+    const stream = buildOutgoing(video, audio);
+    for (const t of stream.getAudioTracks()) t.contentHint = 'music'; // the encoder keeps the full band
+    return { stream, audioFailed, micFailed, micLabel };
   } catch (err) {
     [video, ...audio].forEach((t) => t.stop());
     throw err;
@@ -184,7 +187,7 @@ function showLive(source, mode, quality, captured) {
   const sound = captured.audioFailed ? 'sem som' : mode === 'system' && $('output-scope').value === 'all' ? 'som de todas as saídas' : AUDIO_LABEL[mode];
   const mic = captured.micLabel ? ` · microfone: ${captured.micLabel}` : '';
   $('live-info').textContent = `${source.screen ? 'Tela inteira' : source.name} · ${quality.label} · ${sound}${mic}`;
-  $('preview').srcObject = captured.stream;
+  applyPreview();
   $('live-error').textContent = captureWarning(mode, captured);
   const [video] = captured.stream.getVideoTracks();
   // Shared window closed: stop only if it is still the source being broadcast.
@@ -298,9 +301,14 @@ function fillNames(list, names) {
 async function applyBitrate(pc) {
   if (pc.connectionState !== 'connected') return;
   for (const sender of pc.getSenders()) {
-    if (sender.track?.kind !== 'video') continue;
     const params = sender.getParameters();
     if (!params.encodings?.length) continue;
+    if (sender.track?.kind === 'audio') {
+      params.encodings[0].maxBitrate = Telao.AUDIO_BPS;
+      await sender.setParameters(params).catch((err) => console.warn('audio bitrate not applied', err));
+      continue;
+    }
+    if (sender.track?.kind !== 'video') continue;
     params.encodings[0].maxBitrate = currentQuality.kbps * 1000; // per friend; mesh, so upload = kbps × friends
     // Auto: trade resolution and fps evenly (screen capture otherwise keeps resolution and drops fps).
     // Fixed presets set none: 'maintain-framerate' pinned viewers at 480x270 in the smoke test.
@@ -322,10 +330,62 @@ function stopBroadcast() {
   broadcaster = null;
   switching = false;
   $('preview').srcObject = null;
+  $('diag').open = false; // its toggle handler stops the stats timer
+  diagPrev = { call: null, stats: new Map() };
   $('room-code').textContent = '';
   renderViewers([]);
   show('home');
 }
+
+// Hiding our own preview saves decoding and drawing it; what friends receive is unchanged.
+function applyPreview() {
+  const off = pref.get('preview', '') === 'off';
+  $('preview').hidden = off;
+  $('preview').srcObject = off ? null : (broadcaster?.stream ?? null);
+  setLabel($('preview-toggle'), off ? 'Mostrar preview' : 'Ocultar preview');
+  $('preview-toggle').setAttribute('aria-pressed', String(off));
+}
+$('preview-toggle').addEventListener('click', () => {
+  pref.set('preview', $('preview').hidden ? '' : 'off');
+  applyPreview();
+});
+
+// Diagnostics: what the encoder really does for the first friend (GPU or CPU, fps, what limits it).
+const LIMITED_BY = { none: 'nada', cpu: 'processador', bandwidth: 'internet', other: 'outro motivo' };
+let diagTimer;
+let diagPrev = { call: null, stats: new Map() };
+async function updateDiag() {
+  const call = broadcaster && [...broadcaster.calls.values()][0];
+  const out = $('diag-out');
+  if (!call?.peerConnection) return (out.textContent = 'Os números aparecem quando alguém estiver assistindo.');
+  if (diagPrev.call !== call) diagPrev = { call, stats: new Map() };
+  const report = await call.peerConnection.getStats();
+  const lines = [];
+  report.forEach((s) => {
+    if (s.type !== 'outbound-rtp') return;
+    const codec = report.get(s.codecId);
+    const prev = diagPrev.stats.get(s.id);
+    diagPrev.stats.set(s.id, s);
+    const kbps = prev ? Math.round(((s.bytesSent - prev.bytesSent) * 8) / (s.timestamp - prev.timestamp)) : '…'; // bits per ms = kbps
+    const name = codec?.mimeType?.split('/')[1] ?? '?';
+    if (s.kind === 'video') {
+      const where = s.powerEfficientEncoder ? 'placa de vídeo' : 'processador';
+      lines.push(`Vídeo: ${name} · codificado no(a) ${where} (${s.encoderImplementation ?? '?'})`);
+      lines.push(`  ${s.frameWidth ?? '?'}×${s.frameHeight ?? '?'} · ${Math.round(s.framesPerSecond ?? 0)} fps · ${kbps} kbps · limitado por: ${LIMITED_BY[s.qualityLimitationReason] ?? s.qualityLimitationReason}`);
+    } else {
+      const stereo = /stereo=1/.test(codec?.sdpFmtpLine ?? '') ? 'estéreo' : 'mono';
+      lines.push(`Som: ${name} · ${stereo} · ${kbps} kbps`);
+    }
+  });
+  out.textContent = lines.join('\n') || 'Conectando…';
+}
+$('diag').addEventListener('toggle', () => {
+  clearInterval(diagTimer);
+  if (!$('diag').open) return;
+  const tick = () => updateDiag().catch((err) => console.warn('stats failed', err));
+  tick();
+  diagTimer = setInterval(tick, 2000);
+});
 
 let copiedTimer;
 async function copyCode() {
@@ -403,7 +463,7 @@ async function watch(event) {
     });
   });
   peer.on('call', (call) => {
-    call.answer(); // receive-only
+    call.answer(undefined, { sdpTransform: Telao.tuneSdp }); // receive-only; ask for stereo sound
     call.on('stream', (stream) => {
       for (const r of call.peerConnection.getReceivers()) {
         if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; // lowest latency the browser allows

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX } = require('../src/shared');
+const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX, tuneSdp, AUDIO_BPS } = require('../src/shared');
 const { windowHandleFrom } = require('../src/winaudio');
 const { buildIceServers } = require('../src/ice');
 
@@ -40,8 +40,9 @@ class FakeCall extends EventEmitter {
   constructor(to, stream) {
     super(); this.to = to; this.closed = false;
     const senders = stream.getTracks().map((track) => ({ track, replaceTrack(t) { this.track = t; return Promise.resolve(); } }));
-    this.peerConnection = { getSenders: () => senders };
+    this.peerConnection = Object.assign(new EventTarget(), { getSenders: () => senders, connectionState: 'new' });
   }
+  setState(state) { this.peerConnection.connectionState = state; this.peerConnection.dispatchEvent(new Event('connectionstatechange')); }
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 class FakePeer extends EventEmitter {
@@ -62,7 +63,7 @@ function setup() {
   const counts = [];
   const tuned = [];
   const entries = [];
-  const b = new Broadcaster(peer, stream, { onViewers: (n, e) => { counts.push(n); entries.push(e); }, onCall: (c) => tuned.push(c), kickCloseDelayMs: 0 });
+  const b = new Broadcaster(peer, stream, { onViewers: (n, e) => { counts.push(n); entries.push(e); }, onCall: (c) => tuned.push(c), kickCloseDelayMs: 0, disconnectGraceMs: 20 });
   const join = (id, name) => { const conn = new FakeConn(id, name === undefined ? undefined : { name }); peer.emit('connection', conn); conn.emit('open'); return conn; };
   return { peer, stream, counts, entries, tuned, b, join };
 }
@@ -96,6 +97,44 @@ test('viewer leaving (data conn or call closes) drops it once and closes the oth
   peer.calls[1].emit('error', new Error('ice failed'));
   assert.equal(b.viewers, 0);
   assert.deepEqual(counts, [['Ana'], ['Ana', 'Beto'], ['Beto'], []]);
+});
+
+test('a viewer whose connection fails or stays disconnected is dropped without PeerJS close events', async () => {
+  const { peer, b, join } = setup();
+  join('v1', 'Ana');
+  join('v2', 'Beto');
+  join('v3', 'Caio');
+  peer.calls[0].setState('failed');
+  assert.deepEqual(b.viewerNames, ['Beto', 'Caio']);
+  peer.calls[1].setState('disconnected'); // app closed: never comes back
+  peer.calls[2].setState('disconnected'); // network blip: recovers within the grace period
+  peer.calls[2].setState('connected');
+  assert.equal(b.viewers, 2);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(b.viewerNames, ['Caio']);
+  assert.ok(peer.calls[1].closed);
+});
+
+test('tuneSdp asks Opus for stereo at 128 kbps and lists H.264 first', () => {
+  const sdp = [
+    'v=0',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111 63',
+    'a=rtpmap:111 opus/48000/2',
+    'a=fmtp:111 minptime=10;useinbandfec=1;stereo=0',
+    'm=video 9 UDP/TLS/RTP/SAVPF 96 97 102 103',
+    'a=rtpmap:96 VP8/90000',
+    'a=rtpmap:97 rtx/90000',
+    'a=rtpmap:102 H264/90000',
+    'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f',
+    '',
+  ].join('\r\n');
+  const out = tuneSdp(sdp).split('\r\n');
+  assert.equal(out[3], `a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=${AUDIO_BPS}`);
+  assert.equal(out[4], 'm=video 9 UDP/TLS/RTP/SAVPF 102 96 97 103');
+  assert.equal(out[8], 'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f'); // video fmtp untouched
+  assert.equal(tuneSdp(tuneSdp(sdp)), tuneSdp(sdp)); // offer + answer both pass through it: idempotent
+  const plain = 'v=0\nm=video 9 X 96\na=rtpmap:96 VP8/90000';
+  assert.equal(tuneSdp(plain), plain); // nothing to tune (no Opus, no H.264): identical, line endings kept
 });
 
 test('a viewer can rejoin with the same id after leaving', () => {
