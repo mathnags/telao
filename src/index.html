@@ -38,11 +38,9 @@
     <main id="home" class="intro">
       <!-- Left: the stage, a lit screen in a dark room. Right: everything you do, top to bottom. -->
       <section class="stage-side" aria-labelledby="home-title">
-        <img class="logo" src="icon.svg" alt="" />
         <div class="stage-center">
         <div class="big-screen" aria-hidden="true">
           <span class="big-screen__glass">
-            <span class="big-screen__live"><span class="dot"></span>Ao vivo</span>
             <span class="big-screen__window"><span></span><span></span><span></span></span>
           </span>
           <span class="big-screen__stand"></span><span class="big-screen__base"></span>
@@ -62,24 +60,25 @@
         <div class="action-stack">
           <div class="field">
             <label for="nickname">Seu apelido</label>
-            <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />
+            <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" aria-describedby="nickname-error" />
+            <p id="nickname-error" class="field-error"></p>
           </div>
-          <div class="action">
-            <h2 id="host-title">Criar uma sala</h2>
-            <p class="muted">Você vira o anfitrião e recebe o código para mandar.</p>
-            <button id="create-room" class="primary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
-          </div>
-          <div class="or" aria-hidden="true"><span>ou</span></div>
+          <!-- Most people open the app with a code from a friend: joining leads; creating is the quieter path. -->
           <div class="action">
             <h2 id="watch-title">Entrar numa sala</h2>
             <form id="join-form">
-              <label for="code">Código da sala</label>
-              <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" />
+              <label for="code">Código que te mandaram</label>
+              <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" aria-describedby="code-error" />
+              <p id="code-error" class="field-error"></p>
               <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
               <button class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar</button>
             </form>
           </div>
-          <p id="home-error" class="error" role="alert"></p>
+          <div class="or" aria-hidden="true"><span>ou</span></div>
+          <div class="action">
+            <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar uma sala</button>
+            <p class="muted hint">Você vira o anfitrião e recebe o código para mandar.</p>
+          </div>
         </div>
       </section>
     </main>

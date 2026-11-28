@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
 
     // Join without a nickname is refused; then with one. userGesture=true: fullscreen needs activation.
     await js(viewer, `document.getElementById('code').value = ${JSON.stringify(code.toUpperCase())}; document.getElementById('join-form').requestSubmit();`, true);
-    await until(viewer, "document.getElementById('home-error').textContent.includes('apelido')", 3000);
+    await until(viewer, "document.getElementById('nickname-error').textContent.includes('apelido')", 3000);
     viewer.focus(); // a real click focuses the window; fullscreen is refused for unfocused documents
     await wait(300);
     await js(

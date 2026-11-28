@@ -72,7 +72,6 @@ const ctx = () => {
 };
 
 async function openPicker() {
-  $('home-error').textContent = '';
   $('picker-error').textContent = '';
   $('picker-title').textContent = switching ? 'Trocar o que você está mostrando' : 'O que você quer mostrar?';
   show('picker');
@@ -460,11 +459,18 @@ async function openPeer(id) {
   });
 }
 
+// A field's error sits right under it and marks it invalid; typing in the field clears it.
+function fieldError(id, message) {
+  $(`${id}-error`).textContent = message;
+  $(id).setAttribute('aria-invalid', String(Boolean(message)));
+  if (message) $(id).focus();
+}
+for (const id of ['nickname', 'code']) $(id).addEventListener('input', () => fieldError(id, ''));
+
 function nickname() {
   const raw = $('nickname').value.trim();
   if (!raw) {
-    $('home-error').textContent = 'Escolha um apelido para a galera saber quem é quem.';
-    $('nickname').focus();
+    fieldError('nickname', 'Escolha um apelido para a galera saber quem é quem.');
     return null;
   }
   const name = Telao.sanitizeName(raw);
@@ -483,7 +489,7 @@ function joinRoom(event) {
   if (!name) return;
   const code = Telao.normalizeRoomCode($('code').value);
   if (!code) {
-    $('home-error').textContent = `O código tem ${Telao.CODE_LEN} letras e números. Confira e tente de novo.`;
+    fieldError('code', `O código tem ${Telao.CODE_LEN} letras e números. Confira e tente de novo.`);
     return;
   }
   const startFs = $('start-fullscreen').checked;
@@ -495,7 +501,8 @@ function joinRoom(event) {
 
 async function enterRoom(code, name, create) {
   if (room) return;
-  $('home-error').textContent = '';
+  fieldError('nickname', '');
+  fieldError('code', '');
   const r = (room = { code, name, peer: null, conn: null, host: null, last: null, watching: null, retryUntil: 0, settleUntil: 0, settleHost: null, dead: new Set() });
   $('room-code').textContent = pretty(code);
   setStatus('Conectando…', true);
