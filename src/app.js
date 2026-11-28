@@ -1,7 +1,10 @@
 /* global Peer, Telao */
 const $ = (id) => document.getElementById(id);
 const views = ['home', 'picker', 'room'];
-const show = (name) => views.forEach((v) => ($(v).hidden = v !== name));
+const show = (name) => {
+  if (name !== 'home') $('home').classList.remove('intro'); // the home entrance plays once per launch
+  views.forEach((v) => ($(v).hidden = v !== name));
+};
 const pretty = (code) => code.match(/.{1,4}/g).join('-');
 const setIcon = (button, id) => button.querySelector('use').setAttribute('href', `#${id}`);
 const setLabel = (button, text) => (button.querySelector('.label').textContent = text);
@@ -86,9 +89,12 @@ async function openPicker() {
       const img = document.createElement('img');
       img.src = s.thumb;
       img.alt = '';
+      const frame = document.createElement('span');
+      frame.className = 'thumb'; // clips the hover zoom
+      frame.append(img);
       const label = document.createElement('span');
       label.textContent = s.screen ? `Tela inteira — ${s.name}` : s.name;
-      btn.append(img, label);
+      btn.append(frame, label);
       btn.addEventListener('click', () => pickSource(s));
       grid.append(btn);
     }
