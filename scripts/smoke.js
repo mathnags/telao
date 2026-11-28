@@ -55,6 +55,11 @@ async function startHost(host, { audio, quality, selector, scope = 'default', mi
      if (${mic}) { const m = document.getElementById('mic'); m.value = m.options[1]?.value ?? ''; m.dispatchEvent(new Event('change')); }
      document.querySelector(${JSON.stringify(selector)}).click();`,
   );
+  // A card click only selects: the picker stays until "Compartilhar tela".
+  await wait(400);
+  const held = await js(host, "!document.getElementById('picker').hidden && !document.getElementById('share-confirm').disabled && document.querySelectorAll('.source[aria-pressed=true]').length === 1");
+  if (!held) throw new Error('selecting a source should not start sharing');
+  await js(host, "document.getElementById('share-confirm').click()");
   return until(host, "!document.getElementById('live').hidden && document.getElementById('preview').srcObject && document.getElementById('room-code').textContent");
 }
 const hostAudio = (host) =>
@@ -189,7 +194,7 @@ app.whenReady().then(async () => {
     await until(host, "!document.getElementById('picker').hidden && document.getElementById('picker-title').textContent.includes('Trocar') && Boolean(document.querySelector('.source:not([data-screen])'))");
     await until(host, "document.getElementById('mic').value !== ''", 5000).catch(() => console.warn('WARNING: mic choice not remembered on reopen'));
     // Default output ("loopback", the 7.1 regression path) + mic, so the switched stream is a real mix.
-    await js(host, "document.querySelector('input[value=system]').checked = true; document.getElementById('output-scope').value = 'default'; document.querySelector('.source:not([data-screen])').click()");
+    await js(host, "document.querySelector('input[value=system]').checked = true; document.getElementById('output-scope').value = 'default'; document.querySelector('.source:not([data-screen])').click(); document.getElementById('share-confirm').click()");
     const info = await until(host, "!document.getElementById('live').hidden && !document.getElementById('live-info').textContent.startsWith('Tela inteira') && document.getElementById('live-info').textContent");
     const phase1Leaked = await js(host, "(window.smokeSources || []).filter((t) => t.readyState !== 'ended').length");
     if (phase1Leaked) throw new Error(phase1Leaked + ' source(s) of the previous capture still live after the switch');
@@ -245,7 +250,7 @@ app.whenReady().then(async () => {
     // ---- phase 2: a single window with "only this window's audio" (process loopback) ----
     await js(host, "document.getElementById('share-start').click()");
     await until(host, "Boolean(document.querySelector('.source[data-screen]'))");
-    await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
+    await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); document.getElementById('share-confirm').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
     await until(host, "document.getElementById('picker-error').textContent.includes('escolha a janela')", 3000);
     // Share the viewer's own window, not whatever else is open on this PC.
     viewer.setTitle('Smoke Viewer');

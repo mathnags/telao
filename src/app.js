@@ -79,6 +79,9 @@ async function openPicker() {
   refreshDevices();
   const grid = $('sources');
   grid.replaceChildren();
+  picked = null;
+  $('share-confirm').disabled = true;
+  $('picked-name').textContent = 'Escolha uma tela ou janela acima.';
   try {
     const list = await window.desktop.listSources();
     for (const s of list) {
@@ -95,7 +98,8 @@ async function openPicker() {
       const label = document.createElement('span');
       label.textContent = s.screen ? `Tela inteira — ${s.name}` : s.name;
       btn.append(frame, label);
-      btn.addEventListener('click', () => pickSource(s));
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', () => selectSource(btn, s, label.textContent));
       grid.append(btn);
     }
   } catch (err) {
@@ -211,6 +215,16 @@ const shareLabel = (source) => (source.screen ? 'Tela inteira' : source.name);
 
 let starting = false;
 
+// A click only selects; "Compartilhar tela" starts (or switches) the share.
+let picked = null;
+function selectSource(btn, source, name) {
+  for (const b of $('sources').querySelectorAll('.source')) b.setAttribute('aria-pressed', String(b === btn));
+  picked = source;
+  $('picker-error').textContent = '';
+  $('picked-name').textContent = name;
+  $('share-confirm').disabled = false;
+}
+
 async function pickSource(source) {
   if (starting) return; // double-click would orphan a capture
   const mode = audioMode();
@@ -219,11 +233,15 @@ async function pickSource(source) {
     return;
   }
   starting = true;
+  $('share-confirm').disabled = true; // the capture takes a moment; no second pick meanwhile
+  $('sources').inert = true;
   try {
     if (switching && broadcaster) await switchSource(source, mode);
     else if (!broadcaster) await startBroadcast(source, mode);
   } finally {
     starting = false;
+    $('sources').inert = false;
+    $('share-confirm').disabled = !picked;
   }
 }
 
@@ -826,6 +844,7 @@ $('update-later').addEventListener('click', () => ($('update-banner').hidden = t
 $('create-room').addEventListener('click', createRoom);
 $('share-start').addEventListener('click', openPicker);
 $('picker-refresh').addEventListener('click', openPicker);
+$('share-confirm').addEventListener('click', () => picked && pickSource(picked));
 $('picker-back').addEventListener('click', () => {
   show(room ? 'room' : 'home');
   switching = false;

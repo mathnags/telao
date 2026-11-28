@@ -96,8 +96,12 @@
         Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Som do PC"). No som do PC, as vozes da chamada também vão e a galera pode ouvir eco.
         No VALORANT, use o modo "Janela em tela cheia"; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
       </p>
-      <div id="sources" class="grid"></div>
+      <div id="sources" class="grid" role="group" aria-label="Telas e janelas"></div>
       <p id="picker-error" class="error" role="alert"></p>
+      <footer class="picker-actions">
+        <span id="picked-name" class="muted">Escolha uma tela ou janela acima.</span>
+        <button id="share-confirm" class="primary big" aria-describedby="picked-name" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Compartilhar tela</button>
+      </footer>
     </main>
 
     <main id="room" class="view wide" hidden>

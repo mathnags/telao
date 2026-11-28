@@ -87,6 +87,7 @@ button.ghost:hover { background: var(--panel-2); }
 .primary { background: var(--glow); color: var(--glow-ink); font-weight: 600; }
 .primary:hover { background: #ffb340; }
 .primary.big { padding: 12px 24px; font-size: 16px; }
+.primary:disabled { background: var(--panel-2); color: var(--muted); cursor: default; }
 .danger { background: var(--danger); color: #fff; font-weight: 600; }
 .danger:hover { background: #c20012; }
 .icon-only { padding: 8px; min-width: var(--control-h); }
@@ -153,6 +154,18 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 .thumb { display: block; overflow: hidden; border-radius: 8px; background: #000; }
 .source img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; transition: transform 400ms var(--ease); }
 .source:hover img { transform: scale(1.03); transition-duration: 600ms; }
+/* The picked card: an accent ring, so the choice reads before pressing "Compartilhar tela". */
+.source[aria-pressed="true"], .source[aria-pressed="true"]:hover { background: var(--panel-2); box-shadow: 0 0 0 2px var(--glow); }
+/* The confirm bar spans the window bottom; its content lines up with the 1040px column. */
+#picker { padding-bottom: 120px; }
+.picker-actions {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+  padding: 14px max(32px, calc((100% - 1040px) / 2 + 32px)) 18px;
+  background: var(--glass); backdrop-filter: blur(20px) saturate(180%); border-top: 1px solid var(--line);
+}
+/* The update card lifts above the confirm bar instead of covering "Compartilhar tela". */
+#picker:not([hidden]) ~ .update-banner { bottom: 96px; }
+#picked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .source > span:not(.thumb) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
 
 /* ---------- live ---------- */
