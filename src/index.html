@@ -37,11 +37,7 @@
 
     <main id="home" class="view">
       <header class="brand">
-        <svg class="logo" viewBox="0 0 48 40" aria-hidden="true">
-          <rect class="logo-screen" x="3" y="3" width="42" height="27" rx="5" />
-          <path class="logo-stand" d="M17 37h14M24 30v7" />
-          <circle class="logo-dot" cx="37" cy="10" r="3" />
-        </svg>
+        <img class="logo" src="icon.svg" alt="" />
         <div>
           <h1>Telão</h1>
           <p class="muted">A sua tela no telão da galera. A conversa continua no Discord.</p>
@@ -49,13 +45,12 @@
       </header>
       <div class="home-grid">
         <section class="panel host-panel" aria-labelledby="host-title">
-          <div class="screen-art" aria-hidden="true"><svg aria-hidden="true" focusable="false" class="icon icon-xl"><use href="#i-cast" /></svg></div>
           <h2 id="host-title">Criar uma sala</h2>
           <p class="muted">Abra a sala, mande o código no Discord e qualquer um ali dentro pode mostrar a tela.</p>
           <button id="create-room" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
         </section>
         <section class="panel" aria-labelledby="watch-title">
-          <h2 id="watch-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar numa sala</h2>
+          <h2 id="watch-title">Entrar numa sala</h2>
           <form id="join-form">
             <label for="nickname">Seu apelido</label>
             <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" />

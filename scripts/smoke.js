@@ -247,7 +247,9 @@ app.whenReady().then(async () => {
     await until(host, "Boolean(document.querySelector('.source[data-screen]'))");
     await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
     await until(host, "document.getElementById('picker-error').textContent.includes('escolha a janela')", 3000);
-    await startHost(host, { audio: 'window', quality: 'auto', selector: '.source:not([data-screen])' });
+    // Share the viewer's own window, not whatever else is open on this PC.
+    viewer.setTitle('Smoke Viewer');
+    await startHost(host, { audio: 'window', quality: 'auto', selector: '.source[title="Smoke Viewer"]' });
     await until(viewer, "document.getElementById('watch-status').textContent === 'Assistindo Host'", 15000);
     const winAudio = await hostAudio(host);
     requireAudio('window audio', winAudio);

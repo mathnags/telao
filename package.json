@@ -21,7 +21,8 @@
     ],
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false
+      "icon": "src/icon.png",
+      "signAndEditExecutable": true
     },
     "directories": {
       "output": "dist"

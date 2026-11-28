@@ -81,6 +81,7 @@ async function openPicker() {
     for (const s of list) {
       const btn = document.createElement('button');
       btn.className = 'source';
+      btn.title = s.name; // full name when the label is cut off
       if (s.screen) btn.dataset.screen = '';
       const img = document.createElement('img');
       img.src = s.thumb;
