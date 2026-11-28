@@ -43,7 +43,7 @@
       <div class="home-grid">
         <section class="panel host-panel" aria-labelledby="host-title">
           <h2 id="host-title">Criar uma sala</h2>
-          <p class="muted">Abra a sala, mande o código no Discord e qualquer um ali dentro pode mostrar a tela.</p>
+          <p class="muted">Abra a sala, mande o código para a galera e qualquer um ali dentro pode mostrar a tela.</p>
           <button id="create-room" class="primary big"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar sala</button>
         </section>
         <section class="panel" aria-labelledby="watch-title">
@@ -72,7 +72,7 @@
           <legend><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Som</legend>
           <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
           <label class="check"><input type="radio" name="audio" value="window" /> Só o som da janela escolhida (ex.: só o jogo)</label>
-          <label class="check"><input type="radio" name="audio" value="system" /> Som do PC (inclui o Discord)</label>
+          <label class="check"><input type="radio" name="audio" value="system" /> Som do PC (inclui chamadas de voz)</label>
           <label class="sub" for="output-scope">
             De qual saída
             <select id="output-scope">
@@ -93,7 +93,7 @@
         </div>
       </div>
       <p class="muted small">
-        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Som do PC"). No som do PC, as vozes do Discord também vão e a galera pode ouvir eco.
+        Para "só o som da janela", escolha a <strong>janela</strong> do jogo, não a tela inteira (se o som não chegar, o programa toca o áudio por outro processo: use "Som do PC"). No som do PC, as vozes da chamada também vão e a galera pode ouvir eco.
         No VALORANT, use o modo "Janela em tela cheia"; no modo tela cheia exclusiva, a captura da janela pode ficar preta.
       </p>
       <div id="sources" class="grid"></div>
