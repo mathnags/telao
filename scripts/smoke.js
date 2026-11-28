@@ -34,6 +34,12 @@ async function joinRoom(win, name, code) {
     document.getElementById('start-fullscreen').checked = false; document.getElementById('join-form').requestSubmit();`, true);
   await until(win, "/^(Na sala|Assistindo)/.test(document.getElementById('watch-status').textContent)", 20000);
 }
+// Leaving while sharing to someone (and removing a member) asks first: click, wait out the double-click guard, click again.
+const clickTwice = async (win, selector) => {
+  await js(win, `document.querySelector(${JSON.stringify(selector)}).click()`);
+  await wait(500);
+  await js(win, `document.querySelector(${JSON.stringify(selector)}).click()`);
+};
 const memberNames = (win) => js(win, "[...document.querySelectorAll('#audience-panel li')].map((li) => li.querySelector('span').textContent).join(',')");
 const newWindow = async (log) => {
   const win = new BrowserWindow({ webPreferences: { preload: path.join(__dirname, '../src/preload.js'), contextIsolation: true, sandbox: true } });
@@ -44,7 +50,7 @@ const newWindow = async (log) => {
 
 // In a room: opens the picker, sets audio mode + quality, clicks the source matching `selector`.
 async function startHost(host, { audio, quality, selector, scope = 'default', mic = false }) {
-  await js(host, "document.getElementById('share-start').click()");
+  await js(host, "(() => { const b = document.getElementById('invite-share'); (b && b.offsetParent ? b : document.getElementById('share-start')).click(); })()");
   await until(host, `Boolean(document.querySelector(${JSON.stringify(selector)}))`);
   if (mic) await until(host, "document.getElementById('mic').options.length > 1", 5000).catch(() => console.warn('WARNING: no microphone found, mic mix not tested'));
   await js(
@@ -59,6 +65,9 @@ async function startHost(host, { audio, quality, selector, scope = 'default', mi
   await wait(400);
   const held = await js(host, "!document.getElementById('picker').hidden && !document.getElementById('share-confirm').disabled && document.querySelectorAll('.source[aria-pressed=true]').length === 1");
   if (!held) throw new Error('selecting a source should not start sharing');
+  // Enter on a focused card that is NOT the selected one must not share the selected one (the native click only selects it).
+  const enterOnOther = await js(host, "(() => { const c = document.querySelector('.source[aria-pressed=true]').cloneNode(true); c.setAttribute('aria-pressed', 'false'); document.getElementById('sources').append(c); const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); c.dispatchEvent(ev); c.remove(); return !ev.defaultPrevented && document.getElementById('share-confirm').getAttribute('aria-busy') !== 'true'; })()");
+  if (!enterOnOther) throw new Error('Enter on an unselected card must not share the selected one');
   await js(host, "document.getElementById('share-confirm').click()");
   return until(host, "!document.getElementById('live').hidden && document.getElementById('preview').srcObject && document.getElementById('room-code').textContent");
 }
@@ -106,8 +115,9 @@ app.whenReady().then(async () => {
     // SMOKE_QUALITY=auto (with SMOKE_STATS=1) checks how the auto mode ramps up instead of the 720p30 cap.
     const q1 = process.env.SMOKE_QUALITY || '720p30';
     const code = await createRoom(host, 'Host');
-    if (await js(host, "document.getElementById('stage-empty').hidden || !document.getElementById('stage-empty').textContent.includes('Ninguém está compartilhando')")) throw new Error('empty room does not say nobody is sharing');
-    console.log('room created:', code, '| empty room says nobody is sharing');
+    // Alone in a room with nobody sharing, the stage invites: the code to send plus "Compartilhar minha tela".
+    if (await js(host, "document.getElementById('stage-empty').hidden || document.getElementById('stage-invite').hidden || document.getElementById('invite-code').textContent !== document.getElementById('room-code').textContent")) throw new Error('empty room does not show the invite with the code');
+    console.log('room created:', code, '| empty room shows the invite with the code');
     await startHost(host, { audio: 'system', quality: q1, selector: '.source[data-screen]', scope: 'all', mic: true });
     const mixed = await js(host, "(() => { const s = broadcaster.stream; window.smokeSources = s.sources; return s.getAudioTracks().length + ' audio track, mixed from ' + s.sources.length + ' sources: ' + s.sources.map((t) => t.label || t.kind).join(' + '); })()");
     if (!(await js(host, "document.getElementById('live-info').textContent.includes('todas as saídas')"))) throw new Error('all-outputs scope not applied');
@@ -248,10 +258,11 @@ app.whenReady().then(async () => {
 
 
     // ---- phase 2: a single window with "only this window's audio" (process loopback) ----
-    await js(host, "document.getElementById('share-start').click()");
+    await js(host, "(() => { const b = document.getElementById('invite-share'); (b && b.offsetParent ? b : document.getElementById('share-start')).click(); })()");
     await until(host, "Boolean(document.querySelector('.source[data-screen]'))");
     await js(host, "try { document.querySelector('input[value=window]').checked = true; document.querySelector('.source[data-screen]').click(); document.getElementById('share-confirm').click(); 'ok' } catch (e) { 'ERR ' + e.message }").then((r) => r !== 'ok' && console.log('phase2 click:', r));
-    await until(host, "document.getElementById('picker-error').textContent.includes('escolha a janela')", 3000);
+    // Whole screen + "only the window's sound" cannot be shared: the footer says why and offers the PC sound.
+    await until(host, "document.getElementById('share-confirm').disabled && document.getElementById('picked-name').textContent.includes('tela inteira') && !document.getElementById('use-system-sound').hidden && !document.getElementById('picker-error').textContent", 3000);
     // Share the viewer's own window, not whatever else is open on this PC.
     viewer.setTitle('Smoke Viewer');
     await startHost(host, { audio: 'window', quality: 'auto', selector: '.source[title="Smoke Viewer"]' });
@@ -268,7 +279,7 @@ app.whenReady().then(async () => {
     await joinRoom(viewer, 'Smoke Tester', code);
     await until(host, "document.querySelectorAll('#viewer-list li').length === 1 && document.querySelectorAll('#audience-panel li .kick').length === 1");
     if (await js(viewer, "document.querySelectorAll('#audience-panel .kick').length")) throw new Error('a non-host sees kick buttons');
-    await js(host, "document.querySelector('#audience-panel li .kick').click()");
+    await clickTwice(host, '#audience-panel li .kick');
     await until(viewer, "document.getElementById('watch-status').textContent.includes('removido')", 10000);
     await until(host, "document.querySelectorAll('#viewer-list li').length === 0 && document.querySelectorAll('#audience-panel li').length === 1", 5000);
     const kickedState = await js(viewer, "[!document.getElementById('remote').srcObject, room === null].join(',')");
@@ -325,7 +336,7 @@ app.whenReady().then(async () => {
 
     const betoFrames = () => js(beto, "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames");
     const fBefore = await betoFrames();
-    await js(host, "document.getElementById('leave').click()");
+    await clickTwice(host, '#leave');
     // Beto joined before Caio, so Beto takes over; Caio's screen stays up and is re-announced.
     const state = (win) => js(win, "JSON.stringify({ status: document.getElementById('watch-status').textContent, members: document.getElementById('audience-panel').textContent, inRoom: Boolean(room), host: Boolean(room?.host), conn: Boolean(room?.conn?.open), last: room?.last?.hostId === room?.peer?.id ? 'me' : room?.last?.hostId })");
     await until(beto, "/Beto \\(você\\) · anfitrião/.test(document.getElementById('audience-panel').textContent) && document.querySelectorAll('#audience-panel li').length === 2", 30000).catch(async (err) => {
@@ -341,7 +352,7 @@ app.whenReady().then(async () => {
     await until(caio, "!room.watching && !document.getElementById('self').hidden && !document.getElementById('self').classList.contains('pip')", 15000);
     for (let i = 0; i < 6; i++, await wait(500)) if (await js(caio, 'Boolean(room.watching)')) throw new Error("Caio keeps reconnecting to the departed host's screen");
     console.log('room host left: Beto took over, Caio still sharing, Beto kept watching, Caio dropped the old screen');
-    await js(caio, "document.getElementById('leave').click()");
+    await clickTwice(caio, '#leave');
     await until(beto, "document.querySelectorAll('#audience-panel li').length === 1 && !document.getElementById('stage-empty').hidden", 15000).catch(async (err) => { console.error('beto at end:', await state(beto), await js(beto, "JSON.stringify({ sharers: room?.last?.sharers.length, watching: Boolean(room?.watching), src: Boolean(document.getElementById('remote').srcObject), settle: room?.settleUntil - Date.now() })")); throw err; });
     await js(beto, "document.getElementById('leave').click()");
     console.log('last members left; room closed');

@@ -17,6 +17,17 @@
     return code;
   }
 
+  // Why a pasted code is rejected, using the same normalization as normalizeRoomCode:
+  // null when it is fine, else { kind: 'empty' | 'short' | 'long' | 'chars', n: how many characters are missing/extra }.
+  function describeCodeProblem(input) {
+    let code = String(input || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (code.length === CODE_LEN + 5 && code.startsWith('telao')) code = code.slice(5);
+    if (!code) return { kind: 'empty', n: CODE_LEN };
+    if (code.length < CODE_LEN) return { kind: 'short', n: CODE_LEN - code.length };
+    if (code.length > CODE_LEN) return { kind: 'long', n: code.length - CODE_LEN };
+    return [...code].some((c) => !ALPHABET.includes(c)) ? { kind: 'chars', n: 0 } : null;
+  }
+
   const peerIdFor = (code) => PREFIX + code;
 
   const NAME_MAX = 24;
@@ -352,12 +363,16 @@
     network: 'Sem conexão com o servidor de sinalização. Verifique a internet.',
     'server-error': 'O servidor de sinalização não respondeu. Tente de novo em instantes.',
     'unavailable-id': 'Esse código já está em uso. Tente de novo.',
+    'socket-error': 'Sem conexão com o servidor de sinalização. Verifique a internet.',
+    'socket-closed': 'Sem conexão com o servidor de sinalização. Verifique a internet.',
+    webrtc: 'Não consegui abrir a conexão direta com o outro PC. Tente de novo.',
   };
-  const errorMessage = (type) => ERRORS[type] || 'Algo deu errado na conexão. Tente de novo.';
+  const errorMessage = (type) => ERRORS[type] || 'Não consegui conectar. Tente de novo em instantes.';
 
   const api = {
     createRoomCode,
     normalizeRoomCode,
+    describeCodeProblem,
     peerIdFor,
     sanitizeName,
     QUALITY,

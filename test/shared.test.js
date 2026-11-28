@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createRoomCode, normalizeRoomCode, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX, tuneSdp, AUDIO_BPS } = require('../src/shared');
+const { createRoomCode, normalizeRoomCode, describeCodeProblem, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX, tuneSdp, AUDIO_BPS } = require('../src/shared');
 const { windowHandleFrom } = require('../src/winaudio');
 const { buildIceServers } = require('../src/ice');
 
@@ -441,4 +441,17 @@ test('after a handoff, a screen id from the last list stays with its owner', () 
   assert.deepEqual(snaps.at(-1).sharers, []);
   join('beto').emit('data', { type: 'share', peerId: SHARE_A, label: 'VALORANT' });
   assert.deepEqual(snaps.at(-1).sharers, [{ id: 'beto', name: 'beto', peerId: SHARE_A, label: 'VALORANT' }]);
+});
+
+test('describeCodeProblem says what is wrong with a pasted code', () => {
+  assert.equal(describeCodeProblem('K7MQ-2XPA-9D'), null);
+  assert.equal(describeCodeProblem(peerIdFor('k7mq2xpa9d')), null); // optional telao prefix
+  assert.deepEqual(describeCodeProblem('k7mq-2xpa'), { kind: 'short', n: 2 });
+  assert.deepEqual(describeCodeProblem('k7mq2xpa9dxyz'), { kind: 'long', n: 3 });
+  assert.deepEqual(describeCodeProblem('k7mq2xpa91'), { kind: 'chars', n: 0 }); // right length, '1' is not used
+  assert.deepEqual(describeCodeProblem('k7mq 2xpo 9d'), { kind: 'chars', n: 0 });
+  assert.deepEqual(describeCodeProblem('  - '), { kind: 'empty', n: CODE_LEN });
+  assert.deepEqual(describeCodeProblem(undefined), { kind: 'empty', n: CODE_LEN });
+  // Agrees with normalizeRoomCode: a problem exactly when normalization refuses.
+  for (const x of ['k7mq2xpa9d', 'k7mq2xpa9', 'k7mq2xpa9o', 'telaok7mq2xpa9d', '']) assert.equal(describeCodeProblem(x) === null, normalizeRoomCode(x) !== null);
 });

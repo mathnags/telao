@@ -60,7 +60,8 @@
         <div class="action-stack">
           <div class="field">
             <label for="nickname">Seu apelido</label>
-            <input id="nickname" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" aria-describedby="nickname-error" />
+            <!-- form="join-form": Enter here sends "Entrar", the path most people take. -->
+            <input id="nickname" form="join-form" autocomplete="nickname" spellcheck="false" maxlength="24" placeholder="como a galera te chama" aria-describedby="nickname-error" />
             <p id="nickname-error" class="field-error"></p>
           </div>
           <!-- Most people open the app with a code from a friend: joining leads; creating is the quieter path. -->
@@ -68,16 +69,18 @@
             <h2 id="watch-title">Entrar numa sala</h2>
             <form id="join-form">
               <label for="code">Código que te mandaram</label>
-              <input id="code" class="mono" autocomplete="off" spellcheck="false" placeholder="ex.: k7mq-2xpa-9d" aria-describedby="code-error" />
+              <input id="code" class="mono" autocomplete="off" spellcheck="false" maxlength="40" placeholder="ex.: k7mq-2xpa-9d" aria-describedby="code-help code-error" />
               <p id="code-error" class="field-error"></p>
+              <div class="code-meta"><p id="code-help" class="muted hint">Peça para quem criou a sala copiar o código.</p><span id="code-count" class="muted hint" aria-hidden="true" hidden></span></div>
               <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
-              <button class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg>Entrar</button>
+              <button id="join-submit" class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg><span class="label">Entrar</span></button>
             </form>
           </div>
           <div class="or" aria-hidden="true"><span>ou</span></div>
           <div class="action">
-            <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Criar uma sala</button>
-            <p class="muted hint">Você vira o anfitrião e recebe o código para mandar.</p>
+            <h2 id="create-title">Criar uma sala</h2>
+            <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg><span class="label">Criar sala</span></button>
+            <p class="muted hint">Você cria a sala e recebe o código para mandar.</p>
           </div>
         </div>
       </section>
@@ -93,11 +96,11 @@
       <p id="picker-error" class="error" role="alert"></p>
       <div id="sources" role="group" aria-label="Telas e janelas">
         <section id="screens-group" class="source-group" aria-labelledby="screens-title" hidden>
-          <h3 id="screens-title" class="group-title">Telas</h3>
+          <h3 id="screens-title" class="group-title">Telas</h3><p class="group-help">mostra tudo o que aparece no monitor</p>
           <div id="screens" class="grid"></div>
         </section>
         <section id="windows-group" class="source-group" aria-labelledby="windows-title" hidden>
-          <h3 id="windows-title" class="group-title">Janelas</h3>
+          <h3 id="windows-title" class="group-title">Janelas</h3><p class="group-help">mostra só um programa; dá para levar só o som dele</p>
           <div id="windows" class="grid"></div>
         </section>
       </div>
@@ -129,13 +132,14 @@
           </div>
         </div>
         <span id="picked-name" class="muted">Escolha uma tela ou janela acima.</span>
-        <button id="share-confirm" class="primary big" aria-describedby="picked-name" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg>Compartilhar tela</button>
+        <button id="use-system-sound" type="button" class="secondary" hidden>Usar som do PC</button>
+        <button id="share-confirm" class="primary big" aria-describedby="picked-name" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg><span class="label">Compartilhar tela</span></button>
       </footer>
     </main>
 
     <main id="room" class="view wide" hidden>
       <header class="bar">
-        <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg>Sair da sala</button>
+        <button id="leave" class="ghost"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-leave" /></svg><span class="label">Sair da sala</span></button>
         <span id="watch-status" class="status" role="status" aria-live="polite">Conectando…</span>
         <span class="spacer"></span>
         <span class="ticket">
@@ -145,9 +149,9 @@
         </span>
         <button id="audience-toggle" class="ghost" aria-expanded="true" aria-controls="audience-panel"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span class="label">Na sala (0)</span></button>
         <div class="menu-anchor">
-          <button id="sound-toggle" class="ghost icon-only" aria-expanded="false" aria-controls="sound-pop" aria-label="Som" title="Som: volume, mudo e saída"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg></button>
+          <button id="sound-toggle" class="ghost icon-only" aria-expanded="false" aria-controls="sound-pop" aria-label="Som" title="Som: volume, mudo (M) e saída"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg></button>
           <div id="sound-pop" class="popover glass" role="group" aria-label="Som" tabindex="-1" hidden>
-            <button id="mute" class="ghost" aria-pressed="false"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg>Mudo</button>
+            <button id="mute" class="ghost" aria-keyshortcuts="M" title="Mudo (M)"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg><span class="label">Mudo</span></button>
             <label for="volume">Volume</label>
             <input id="volume" type="range" min="0" max="100" step="1" value="100" />
             <label for="sink">Saída de som</label>
@@ -160,39 +164,55 @@
         <ul id="sharer-list"></ul>
         <button id="share-start" class="primary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Compartilhar minha tela</button>
         <div id="my-live" class="my-live" hidden>
-          <span class="on-air"><span class="dot" aria-hidden="true"></span><span id="on-air-text">Você está no ar · 0 assistindo</span></span>
-          <button id="switch-source" class="secondary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg>Trocar o que mostrar</button>
-          <button id="stop" class="danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg>Parar de compartilhar</button>
+          <!-- #live: wraps the on-air button and its popover; hidden whenever we are not broadcasting. -->
+          <div id="live" class="menu-anchor">
+            <button id="on-air" class="on-air" aria-expanded="false" aria-controls="live-pop"><span class="dot" aria-hidden="true"></span><span id="on-air-text">Você está no ar · 0 assistindo</span></button>
+            <div id="live-pop" class="popover glass" role="group" aria-label="Sua transmissão" tabindex="-1" hidden>
+              <p id="live-info" class="muted small"></p>
+              <section class="audience" aria-live="polite">
+                <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo a sua tela ainda.</span></p>
+                <ul id="viewer-list"></ul>
+              </section>
+              <details id="diag" class="diag">
+                <summary class="muted small">Diagnóstico</summary>
+                <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
+              </details>
+            </div>
+          </div>
+          <button id="switch-source" class="secondary" title="Trocar o que mostrar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg><span class="label">Trocar o que mostrar</span></button>
+          <button id="stop" class="secondary" title="Parar de compartilhar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg><span class="label">Parar de compartilhar</span></button>
         </div>
       </nav>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
-        <p id="stage-empty" class="stage-empty">Ninguém está compartilhando. Clique em <strong>Compartilhar minha tela</strong>.</p>
+        <div id="stage-empty" class="stage-empty">
+          <p id="stage-empty-text">Ninguém está compartilhando. Clique em "Compartilhar minha tela".</p>
+          <!-- Alone in the room: the code to send, and the way to start. -->
+          <div id="stage-invite" class="invite" hidden>
+            <p>Mande o código <strong id="invite-code" class="mono"></strong> para a galera entrar</p>
+            <div class="invite-actions">
+              <button id="invite-copy" class="secondary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar</span></button>
+              <button id="invite-share" class="primary"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Compartilhar minha tela</button>
+            </div>
+          </div>
+        </div>
         <!-- Our own broadcast: the whole stage when nobody else is on, a corner thumbnail while we watch a friend. -->
         <div id="self" class="self" hidden>
           <video id="preview" muted autoplay playsinline></video>
           <span class="self-badge glass">Sua tela · ao vivo</span>
-          <button id="preview-toggle" class="glass" aria-pressed="false" title="Sem o preview o PC trabalha menos; os amigos continuam vendo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg><span class="label">Ocultar preview</span></button>
+          <button id="preview-toggle" class="glass" aria-pressed="false" title="Sem mostrar sua imagem o PC trabalha menos; os amigos continuam vendo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg><span class="label">Ocultar sua imagem</span></button>
         </div>
         <div id="room-ended" class="stage-empty ended-box" hidden>
           <p id="room-ended-text"></p>
           <button id="room-ended-back" class="primary big">Voltar ao início</button>
         </div>
         <ul id="audience-panel" class="audience-panel" aria-label="Quem está na sala"></ul>
+        <div id="live-notice" class="live-notice glass" hidden>
+          <p id="live-error" class="error" role="alert"></p>
+          <button id="live-notice-close" class="ghost icon-only" aria-label="Fechar aviso" title="Fechar aviso"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg></button>
+        </div>
       </div>
 
-      <section id="live" class="my-share panel" aria-label="Sua transmissão" hidden>
-        <p id="live-info" class="muted small"></p>
-        <section class="audience" aria-live="polite">
-          <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo a sua tela ainda.</span></p>
-          <ul id="viewer-list"></ul>
-        </section>
-        <details id="diag" class="diag">
-          <summary class="muted small">Diagnóstico</summary>
-          <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
-        </details>
-        <p id="live-error" class="error" role="alert"></p>
-      </section>
     </main>
 
     <aside id="update-banner" class="update-banner" role="status" hidden>

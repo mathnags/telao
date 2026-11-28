@@ -15,6 +15,7 @@ function popover(toggle, pop, firstFocus) {
   const close = (restoreFocus) => {
     if (pop.hidden) return;
     pop.hidden = true;
+    pop.dispatchEvent(new Event('close'));
     toggle.setAttribute('aria-expanded', 'false');
     if (restoreFocus) toggle.focus();
   };
@@ -31,11 +32,44 @@ function popover(toggle, pop, firstFocus) {
   });
   document.addEventListener('pointerdown', (e) => !pop.contains(e.target) && !toggle.contains(e.target) && close(false));
   pop.addEventListener('focusout', (e) => e.relatedTarget && !pop.contains(e.relatedTarget) && e.relatedTarget !== toggle && close(false));
-  popovers.push({ close });
+  const handle = { close, get isOpen() { return !pop.hidden; } };
+  popovers.push(handle);
+  return handle;
 }
 const pretty = (code) => code.match(/.{1,4}/g).join('-');
 const setIcon = (button, id) => button.querySelector('use').setAttribute('href', `#${id}`);
 const setLabel = (button, text) => (button.querySelector('.label').textContent = text);
+// A button doing something slow: disabled, announced as busy, and wearing `text` until released.
+const setBusy = (button, text) => {
+  button.disabled = Boolean(text);
+  button.setAttribute('aria-busy', String(Boolean(text)));
+  setLabel(button, text ?? button.dataset.label);
+};
+for (const b of document.querySelectorAll('#join-submit, #create-room, #share-confirm')) b.dataset.label = b.querySelector('.label').textContent;
+// Two-step confirmation like #update-install: the first click asks (the button's own words change
+// for 4 s), the second one, not within 350 ms of the first (a double click), does it.
+function confirmTwice(button, ask, confirm, needed = () => true) {
+  let armedAt = 0;
+  let timer;
+  const disarm = () => {
+    armedAt = 0;
+    clearTimeout(timer);
+    setLabel(button, button.dataset.label);
+  };
+  button.dataset.label = button.querySelector('.label').textContent;
+  button.addEventListener('click', () => {
+    if (!needed()) return confirm();
+    if (!armedAt) {
+      armedAt = Date.now();
+      setLabel(button, ask);
+      timer = setTimeout(disarm, 4000);
+    } else if (Date.now() - armedAt > 350) {
+      disarm();
+      confirm();
+    }
+  });
+  return disarm;
+}
 
 // Per-device conveniences only; the app works the same if storage is unavailable.
 const pref = {
@@ -92,7 +126,7 @@ const refreshDevices = () =>
 
 // ---------- host ----------
 const AUDIO_LABEL = { none: 'sem som', window: 'som só da janela', system: 'som do PC' };
-const WINDOW_SOUND_NEEDS_WINDOW = 'Para levar só o som da janela, escolha a janela do jogo (não a tela inteira).';
+const WINDOW_SOUND_NEEDS_WINDOW = 'Com tela inteira não dá para levar só o som da janela.';
 // Friendly text for a failed capture; the technical detail stays in the console.
 function captureError(err) {
   console.warn('capture failed', err);
@@ -103,7 +137,7 @@ function captureError(err) {
 }
 const reason = (err) => {
   console.warn('room error', err);
-  return err.type ? err.message : 'Algo deu errado. Tente de novo.';
+  return err.type ? err.message : 'Não consegui abrir a conexão. Confira a internet e tente de novo.';
 };
 const audioMode = () => document.querySelector('input[name="audio"]:checked')?.value || 'none';
 let switching = false; // picker opened from "Trocar o que mostrar" while live
@@ -115,7 +149,9 @@ const ctx = () => {
   return audioCtx;
 };
 
-async function openPicker() {
+// keep: "Atualizar lista" keeps the current pick when that same source is still listed.
+async function openPicker(keep = false) {
+  const keptName = keep && picked ? pickedKey() : '';
   $('picker-error').textContent = '';
   $('picker-title').textContent = switching ? 'Trocar o que você está mostrando' : 'O que você quer mostrar?';
   show('picker');
@@ -125,11 +161,15 @@ async function openPicker() {
     $(`${id}-group`).hidden = true;
   }
   picked = null;
-  $('share-confirm').disabled = true;
-  $('picked-name').textContent = 'Escolha uma tela ou janela acima.';
+  pickedName = '';
   syncPickerHints();
+  let restore = null;
+  let kept = null;
   try {
     const list = await window.desktop.listSources();
+    const baseCount = new Map();
+    for (const s of list) baseCount.set(s.name, (baseCount.get(s.name) ?? 0) + 1);
+    const saved = pref.get('source', '');
     const seen = new Map(); // two windows with the same title get " (2)", " (3)"
     for (const s of list) {
       const n = (seen.get(s.name) ?? 0) + 1;
@@ -138,6 +178,7 @@ async function openPicker() {
       const btn = document.createElement('button');
       btn.className = 'source';
       btn.title = name; // full name when the label is cut off
+      btn.dataset.name = name;
       if (s.screen) btn.dataset.screen = '';
       const img = document.createElement('img');
       img.src = s.thumb;
@@ -150,24 +191,37 @@ async function openPicker() {
       btn.append(frame, label);
       btn.setAttribute('aria-pressed', 'false');
       btn.addEventListener('click', () => selectSource(btn, s, label.textContent));
+      // Double click = select and share (a click only selects).
+      btn.addEventListener('dblclick', () => {
+        selectSource(btn, s, label.textContent);
+        if (!conflict()) pickSource(s);
+      });
+      const select = () => selectSource(btn, s, label.textContent);
+      if (keptName && name === keptName) kept = select;
+      // Only a screen with an unambiguous name is remembered (window titles stay off the disk).
+      else if (s.screen && n === 1 && baseCount.get(s.name) === 1 && name === saved) restore = select;
       const group = s.screen ? 'screens' : 'windows';
       $(group).append(btn);
       $(`${group}-group`).hidden = false;
     }
+    (kept ?? restore)?.();
   } catch (err) {
     console.warn('could not list sources', err);
     $('picker-error').textContent = 'Não consegui listar as telas e janelas. Toque em "Atualizar lista" para tentar de novo.';
   }
 }
 
-// What to tell the user about the choice so far, only when it matters: a whole screen cannot
-// give "only this window's sound", and the tip about games shows only in that mode.
+// A whole screen cannot give "only this window's sound": sharing is blocked until one side changes.
+const pickedKey = () => $('sources').querySelector('.source[aria-pressed="true"]')?.dataset.name ?? '';
+const conflict = () => audioMode() === 'window' && Boolean(picked?.screen);
+// The footer says what is picked, or why it cannot be shared, and the tip about games shows only in window mode.
 function syncPickerHints() {
-  const mode = audioMode();
-  $('picker-hint').hidden = mode !== 'window';
-  const err = $('picker-error');
-  if (mode === 'window' && picked?.screen) err.textContent = WINDOW_SOUND_NEEDS_WINDOW;
-  else if (err.textContent === WINDOW_SOUND_NEEDS_WINDOW) err.textContent = ''; // other errors stay
+  $('picker-hint').hidden = audioMode() !== 'window';
+  const bad = conflict();
+  $('picked-name').textContent = bad ? WINDOW_SOUND_NEEDS_WINDOW : pickedName || 'Escolha uma tela ou janela acima.';
+  $('picked-name').classList.toggle('invalid', bad);
+  $('use-system-sound').hidden = !bad;
+  $('share-confirm').disabled = !picked || bad || starting;
 }
 // One line under the footer button summarising sound, mic and quality.
 function syncOptionsSummary() {
@@ -277,7 +331,7 @@ function showLive(source, mode, quality, captured) {
   const mic = captured.micLabel ? ` · microfone: ${captured.micLabel}` : '';
   $('live-info').textContent = `${source.screen ? 'Tela inteira' : source.name} · ${quality.label} · ${sound}${mic}`;
   applyPreview();
-  $('live-error').textContent = captureWarning(mode, captured);
+  setLiveError(captureWarning(mode, captured));
   const [video] = captured.stream.getVideoTracks();
   // Shared window closed: stop only if it is still the source being broadcast.
   video.addEventListener('ended', () => broadcaster?.stream.getVideoTracks()[0] === video && stopBroadcast());
@@ -285,29 +339,36 @@ function showLive(source, mode, quality, captured) {
   show('room');
   renderRoom();
 }
+// The notice floats over the stage, visible without scrolling; closing it only hides it.
+function setLiveError(text) {
+  // role=alert only announces text that changes inside a visible region: show first, fill next frame.
+  $('live-notice').hidden = !text;
+  if (!text) $('live-error').textContent = '';
+  else requestAnimationFrame(() => ($('live-error').textContent = text));
+}
+$('live-notice-close').addEventListener('click', () => setLiveError(''));
 const shareLabel = (source) => (source.screen ? 'Tela inteira' : source.name);
 
 let starting = false;
 
 // A click only selects; "Compartilhar tela" starts (or switches) the share.
 let picked = null;
+let pickedName = '';
 function selectSource(btn, source, name) {
   for (const b of $('sources').querySelectorAll('.source')) b.setAttribute('aria-pressed', String(b === btn));
   picked = source;
+  pickedName = name;
   syncPickerHints();
-  $('picked-name').textContent = name;
-  $('share-confirm').disabled = false;
 }
 
 async function pickSource(source) {
   if (starting) return; // double-click would orphan a capture
   const mode = audioMode();
-  if (mode === 'window' && source.screen) {
-    $('picker-error').textContent = WINDOW_SOUND_NEEDS_WINDOW;
-    return;
-  }
+  if (mode === 'window' && source.screen) return; // the footer already says why
   starting = true;
-  $('share-confirm').disabled = true; // the capture takes a moment; no second pick meanwhile
+  const pickedBtn = $('sources').querySelector('.source[aria-pressed="true"]');
+  pref.set('source', source.screen && !/ (d+)$/.test(pickedBtn?.dataset.name ?? '') ? pickedBtn?.dataset.name ?? '' : '');
+  setBusy($('share-confirm'), 'Iniciando…'); // the capture takes a moment; no second pick meanwhile
   $('sources').inert = true;
   try {
     if (switching && broadcaster) await switchSource(source, mode);
@@ -315,7 +376,8 @@ async function pickSource(source) {
   } finally {
     starting = false;
     $('sources').inert = false;
-    $('share-confirm').disabled = !picked;
+    setBusy($('share-confirm'), null);
+    syncPickerHints();
   }
 }
 
@@ -343,7 +405,7 @@ async function startBroadcast(source, mode) {
   keepRegistered(peer);
   broadcaster = new Telao.Broadcaster(peer, captured.stream, { onViewers: (names) => renderViewers(names), onCall: tuneSender });
   broadcaster.label = shareLabel(source);
-  peer.on('error', (err) => ($('live-error').textContent = Telao.errorMessage(err.type)));
+  peer.on('error', (err) => setLiveError(Telao.errorMessage(err.type)));
   renderViewers([]);
   announceShare();
   showLive(source, mode, quality, captured);
@@ -405,14 +467,38 @@ function renderViewers(names = viewerNames) {
   );
 }
 
+// The × asks first ("Remover?" for 4 s); the second click, not a double click, removes.
+let armedKick = { id: '', at: 0 };
+let armedTimer;
 function kickButton({ id, name }) {
   const kick = document.createElement('button');
-  kick.className = 'kick';
-  kick.setAttribute('aria-label', `Remover ${name} da sala`);
+  const armed = armedKick.id === id;
+  kick.className = armed ? 'kick armed' : 'kick';
+  kick.setAttribute('aria-label', armed ? `Remover ${name}? Clique de novo para confirmar` : `Remover ${name} da sala`);
+  kick.dataset.id = id;
   kick.title = `Remover ${name} da sala`;
   kick.innerHTML = '<svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg>'; // static markup only
-  kick.addEventListener('click', () => room?.host?.kick(id));
+  if (armed) kick.append('Remover?');
+  kick.addEventListener('click', () => {
+    if (armedKick.id === id) {
+      if (Date.now() - armedKick.at < 350) return;
+      armKick('', kick);
+      return room?.host?.kick(id);
+    }
+    armKick(id, kick);
+  });
   return kick;
+}
+// `from`: the × that had focus; the rebuild drops it, so it goes back to the same × in the same list.
+function armKick(id, from = document.activeElement?.closest?.('.kick')) {
+  const back = from && { id: from.dataset.id, list: from.closest('ul')?.id };
+  armedKick = { id, at: Date.now() };
+  clearTimeout(armedTimer);
+  if (id) armedTimer = setTimeout(() => armKick(''), 4000);
+  viewersKey = ''; // rebuild the viewer list too
+  renderViewers();
+  if (room) renderMembers(room, room.last?.members ?? []);
+  if (back) document.querySelector(`#${back.list} .kick[data-id="${CSS.escape(back.id)}"]`)?.focus();
 }
 
 async function applyBitrate(pc) {
@@ -442,6 +528,7 @@ function tuneSender(call) {
 
 // Stop sharing; we stay in the room (and keep watching others).
 function stopBroadcast() {
+  disarmLeave();
   const stream = broadcaster?.stream;
   broadcaster?.stop();
   releaseSources(stream); // mic and raw capture behind the mix
@@ -449,6 +536,8 @@ function stopBroadcast() {
   switching = false;
   $('preview').srcObject = null;
   $('diag').open = false; // its toggle handler stops the stats timer
+  livePop.close(false);
+  setLiveError('');
   diagPrev = { call: null, stats: new Map() };
   renderViewers([]);
   $('live').hidden = true;
@@ -462,7 +551,7 @@ function applyPreview() {
   const off = pref.get('preview', '') === 'off';
   $('preview').hidden = off;
   $('preview').srcObject = off ? null : (broadcaster?.stream ?? null);
-  setLabel($('preview-toggle'), off ? 'Mostrar preview' : 'Ocultar preview');
+  setLabel($('preview-toggle'), off ? 'Mostrar sua imagem' : 'Ocultar sua imagem');
   setIcon($('preview-toggle'), off ? 'i-eye' : 'i-x');
   $('preview-toggle').setAttribute('aria-pressed', String(off));
   $('self').classList.toggle('off', off);
@@ -474,6 +563,7 @@ $('preview-toggle').addEventListener('click', () => {
 
 // Diagnostics: what the encoder really does for the first friend (GPU or CPU, fps, what limits it).
 const LIMITED_BY = { none: 'nada', cpu: 'processador', bandwidth: 'internet', other: 'outro motivo' };
+const SIMPLE_LIMIT = { none: 'Qualidade boa', cpu: 'Processador no limite', bandwidth: 'Internet limitando' };
 let diagTimer;
 let diagPrev = { call: null, stats: new Map() };
 async function updateDiag() {
@@ -483,6 +573,7 @@ async function updateDiag() {
   if (diagPrev.call !== call) diagPrev = { call, stats: new Map() };
   const report = await call.peerConnection.getStats();
   const lines = [];
+  let plain = '';
   report.forEach((s) => {
     if (s.type !== 'outbound-rtp') return;
     const codec = report.get(s.codecId);
@@ -492,6 +583,7 @@ async function updateDiag() {
     const name = codec?.mimeType?.split('/')[1] ?? '?';
     if (s.kind === 'video') {
       const where = s.powerEfficientEncoder ? 'placa de vídeo' : 'processador';
+      plain = `${SIMPLE_LIMIT[s.qualityLimitationReason] ?? 'Qualidade reduzida'} · ${s.frameHeight ?? '?'}p · usando ${s.powerEfficientEncoder ? 'a placa de vídeo' : 'o processador'}`;
       lines.push(`Vídeo: ${name} · codificado no(a) ${where} (${s.encoderImplementation ?? '?'})`);
       lines.push(`  ${s.frameWidth ?? '?'}×${s.frameHeight ?? '?'} · ${Math.round(s.framesPerSecond ?? 0)} fps · ${kbps} kbps · limitado por: ${LIMITED_BY[s.qualityLimitationReason] ?? s.qualityLimitationReason}`);
     } else if (!broadcaster?.stream.silent) {
@@ -499,7 +591,7 @@ async function updateDiag() {
       lines.push(`Som: ${name} · ${stereo} · ${kbps} kbps`);
     }
   });
-  out.textContent = lines.join('\n') || 'Conectando…';
+  out.textContent = lines.length ? `${plain}\n${lines.join('\n')}` : 'Conectando…';
 }
 $('diag').addEventListener('toggle', () => {
   clearInterval(diagTimer);
@@ -510,13 +602,12 @@ $('diag').addEventListener('toggle', () => {
 });
 
 let copiedTimer;
-async function copyCode() {
+async function copyCode(btn) {
   try {
     await navigator.clipboard.writeText($('room-code').textContent);
   } catch {
     return; // clipboard refused: the code stays selectable (user-select: all)
   }
-  const btn = $('copy');
   setIcon(btn, 'i-check');
   setLabel(btn, 'Copiado!');
   btn.classList.add('copied');
@@ -565,9 +656,39 @@ async function openPeer(id) {
 function fieldError(id, message) {
   $(`${id}-error`).textContent = message;
   $(id).setAttribute('aria-invalid', String(Boolean(message)));
+  if (id === 'code') syncCodeCount();
   if (message) $(id).focus();
 }
 for (const id of ['nickname', 'code']) $(id).addEventListener('input', () => fieldError(id, ''));
+
+// "7/10" under the code while it is incomplete and has no error.
+function syncCodeCount() {
+  const n = $('code').value.toLowerCase().replace(/[^a-z0-9]/g, '').length;
+  $('code-count').hidden = !(n > 0 && n < Telao.CODE_LEN && !$('code-error').textContent);
+  $('code-count').textContent = `${n}/${Telao.CODE_LEN}`;
+}
+// Grouped as shown to people (xxxx-xxxx-xx) once the field is left or something is pasted; never while typing, so the caret stays put.
+const formatCode = () => {
+  const code = Telao.normalizeRoomCode($('code').value);
+  if (code) $('code').value = pretty(code);
+};
+$('code').addEventListener('blur', formatCode);
+$('code').addEventListener('paste', () => setTimeout(formatCode));
+
+// Create/Join wait for the room: the pressed button says what it is doing, both stay off.
+function homeBusy(pressed) {
+  for (const b of [$('join-submit'), $('create-room')]) {
+    setBusy(b, b === pressed ? (b === $('create-room') ? 'Criando…' : 'Entrando…') : null);
+    b.disabled = Boolean(pressed);
+  }
+}
+function codeProblemText({ kind, n }) {
+  const tail = ' Confira com quem mandou.';
+  if (kind === 'empty') return 'Cole o código que te mandaram.';
+  if (kind === 'short') return (n === 1 ? 'Falta 1 caractere.' : `Faltam ${n} caracteres.`) + tail;
+  if (kind === 'long') return (n === 1 ? 'Sobra 1 caractere.' : `Sobram ${n} caracteres.`) + tail;
+  return 'O código não usa 0, 1, i nem o.' + tail;
+}
 
 function nickname() {
   const raw = $('nickname').value.trim();
@@ -582,22 +703,26 @@ function nickname() {
 
 function createRoom() {
   const name = nickname();
-  if (name) enterRoom(Telao.createRoomCode(), name, true);
+  if (!name) return;
+  homeBusy($('create-room'));
+  enterRoom(Telao.createRoomCode(), name, true);
 }
 
 function joinRoom(event) {
   event.preventDefault();
   const name = nickname();
   if (!name) return;
-  const code = Telao.normalizeRoomCode($('code').value);
-  if (!code) {
-    fieldError('code', `O código tem ${Telao.CODE_LEN} letras e números. Confira e tente de novo.`);
+  const problem = Telao.describeCodeProblem($('code').value);
+  if (problem) {
+    fieldError('code', codeProblemText(problem));
     return;
   }
+  const code = Telao.normalizeRoomCode($('code').value);
   const startFs = $('start-fullscreen').checked;
   pref.set('fullscreen', startFs ? '1' : '');
   // Must run inside the submit gesture; the video shows black until a stream arrives.
   if (startFs) $('stage').requestFullscreen().catch((err) => console.warn('fullscreen refused:', err.message));
+  homeBusy($('join-submit'));
   enterRoom(code, name, false);
 }
 
@@ -668,6 +793,7 @@ function connectRoom(r, retryMs = 0) {
     const snap = Telao.parseRoomMessage(data, r.code);
     if (!snap) return;
     gotRoom = true;
+    homeBusy(null);
     r.last = snap;
     r.dead.clear(); // a fresh list: screens that failed may be back (or are gone from it)
     // New room host after a handoff: tell it again that we are sharing.
@@ -796,20 +922,28 @@ function renderRoom() {
 
   const watched = others.find((s) => s.peerId === r?.watching?.peerId);
   $('sharer-list').replaceChildren(
-    ...sharers.map((s) => {
+    ...sharers.map((s, i) => {
       const li = document.createElement('li');
+      if (s.id === me) {
+        // Ours is a plain label, not a toggle: there is nothing to switch to.
+        const you = document.createElement('span');
+        you.className = 'chip me';
+        you.textContent = chipText(s, me);
+        you.title = 'Sua tela';
+        li.append(you);
+        return li;
+      }
       const btn = document.createElement('button');
       btn.className = 'chip';
       btn.dataset.peer = s.peerId;
       btn.textContent = chipText(s, me); // never innerHTML: names come from other machines
-      btn.setAttribute('aria-pressed', String(s.id === me ? !watched : s === watched)); // our own chip is "on" while the stage shows our screen
-      if (s.id === me) btn.disabled = true;
-      else
-        btn.addEventListener('click', () => {
-          if (room !== r || r.watching?.peerId === s.peerId) return;
-          watchSharer(r, s.peerId);
-          renderRoom();
-        });
+      btn.title = i < 9 ? `Ver a tela de ${s.name} (${i + 1})` : `Ver a tela de ${s.name}`;
+      btn.setAttribute('aria-pressed', String(s === watched));
+      btn.addEventListener('click', () => {
+        if (room !== r || r.watching?.peerId === s.peerId) return;
+        watchSharer(r, s.peerId);
+        renderRoom();
+      });
       li.append(btn);
       return li;
     }),
@@ -825,7 +959,13 @@ function renderRoom() {
 
   const playing = Boolean($('remote').srcObject);
   $('stage-empty').hidden = playing || !r || (mine && !watched);
-  $('stage-empty').textContent = watched ? `Conectando à tela de ${watched.name}…` : 'Ninguém está compartilhando. Clique em "Compartilhar minha tela".';
+  // Alone in the room, nobody sharing: the stage helps the room host invite people.
+  const alone = Boolean(snap) && !watched && sharers.length === 0 && snap.members.length <= 1;
+  $('stage-invite').hidden = !alone;
+  if (alone) $('share-start').hidden = true; // the invite carries its own "Compartilhar minha tela": one orange button
+  $('stage-empty-text').hidden = alone;
+  $('invite-code').textContent = $('room-code').textContent;
+  $('stage-empty-text').textContent = watched ? `Conectando à tela de ${watched.name}…` : 'Ninguém está compartilhando. Clique em "Compartilhar minha tela".';
   if (r?.conn?.open && snap) setStatus(playing && watched ? `Assistindo ${watched.name}` : 'Na sala');
   renderMembers(r, snap?.members ?? []);
   renderViewers(); // the × beside a viewer needs the room list
@@ -868,6 +1008,8 @@ function toggleAudience(open = $('audience-panel').hidden) {
 function endRoom(message = '') {
   const r = room;
   if (!r) return;
+  homeBusy(null);
+  disarmLeave();
   if (broadcaster) stopBroadcast(); // while room is set, so the unshare still goes out
   room = null;
   stopWatching(r);
@@ -890,6 +1032,7 @@ function endRoom(message = '') {
 }
 
 function leaveRoom() {
+  disarmLeave();
   endRoom();
   show('home');
 }
@@ -904,7 +1047,8 @@ function applyVolume() {
   const level = Number($('volume').value);
   remote.volume = level / 100;
   const silent = remote.muted || level === 0;
-  $('mute').setAttribute('aria-pressed', String(remote.muted));
+  setLabel($('mute'), remote.muted ? 'Ativar som' : 'Mudo');
+  $('mute').title = remote.muted ? 'Ativar som (M)' : 'Mudo (M)';
   setIcon($('mute'), silent ? 'i-volume-x' : 'i-volume');
   setIcon($('sound-toggle'), silent ? 'i-volume-x' : 'i-volume');
   pref.set('volume', level);
@@ -961,8 +1105,8 @@ $('update-later').addEventListener('click', () => ($('update-banner').hidden = t
 
 // ---------- wiring ----------
 $('create-room').addEventListener('click', createRoom);
-$('share-start').addEventListener('click', openPicker);
-$('picker-refresh').addEventListener('click', openPicker);
+$('share-start').addEventListener('click', () => openPicker());
+$('picker-refresh').addEventListener('click', () => openPicker(true));
 $('share-confirm').addEventListener('click', () => picked && pickSource(picked));
 $('picker-back').addEventListener('click', () => {
   show(room ? 'room' : 'home');
@@ -975,11 +1119,13 @@ $('switch-source').addEventListener('click', () => {
 });
 $('audience-toggle').addEventListener('click', () => toggleAudience());
 $('stop').addEventListener('click', stopBroadcast);
-$('copy').addEventListener('click', copyCode);
+const disarmLeave = confirmTwice($('leave'), 'Sair e parar a transmissão?', leaveRoom, () => Boolean(broadcaster) && viewerNames.length > 0);
+$('copy').addEventListener('click', () => copyCode($('copy')));
+$('invite-copy').addEventListener('click', () => copyCode($('invite-copy')));
+$('invite-share').addEventListener('click', () => openPicker());
 $('join-form').addEventListener('submit', joinRoom);
-$('leave').addEventListener('click', leaveRoom);
 $('fullscreen').addEventListener('click', toggleFullscreen);
-$('remote').addEventListener('dblclick', toggleFullscreen);
+$('remote').addEventListener('dblclick', () => $('remote').srcObject && toggleFullscreen());
 $('volume').addEventListener('input', () => {
   $('remote').muted = false; // moving the slider means "I want to hear it"
   applyVolume();
@@ -996,6 +1142,8 @@ $('mic').addEventListener('change', () => {
 $('output-scope').addEventListener('change', () => pref.set('outputScope', $('output-scope').value));
 $('room-ended-back').addEventListener('click', leaveRoom);
 popover($('sound-toggle'), $('sound-pop'), () => $('volume'));
+const livePop = popover($('on-air'), $('live-pop'), () => $('live-pop'));
+$('live-pop').addEventListener('close', () => ($('diag').open = false)); // stops its 2 s queries
 popover($('options-toggle'), $('options-pop'), () => document.querySelector('input[name="audio"]:checked'));
 
 // Like a video player: while we watch a friend's screen, the bars fade after 2.5 s without
@@ -1006,7 +1154,7 @@ function wake() {
   clearTimeout(autoHide.timer);
   if (!autoHide.allowed) return;
   autoHide.timer = setTimeout(() => {
-    const busy = !$('sound-pop').hidden || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible)');
+    const busy = document.querySelector('.popover:not([hidden])') || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible)');
     if (busy) wake();
     else $('room').classList.add('idle');
   }, 2500);
@@ -1021,8 +1169,38 @@ $('room').addEventListener('focusin', wake);
 $('room').addEventListener('pointerdown', wake);
 document.addEventListener('keydown', () => !$('room').hidden && wake());
 navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+// Room shortcuts, ignored while typing or choosing in a field: F fullscreen, M mute, 1-9 the Nth screen.
 document.addEventListener('keydown', (e) => {
-  if (!$('room').hidden && e.target.tagName !== 'INPUT' && (e.key === 'f' || e.key === 'F') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFullscreen();
+  if ($('room').hidden || $('room').classList.contains('ended') || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  const key = e.key.toLowerCase();
+  if (key === 'f') toggleFullscreen();
+  else if (key === 'm') {
+    $('remote').muted = !$('remote').muted;
+    applyVolume();
+  } else if (/^[1-9]$/.test(key)) $('sharer-list').querySelectorAll('.chip')[Number(key) - 1]?.click(); // our own label ignores clicks
+});
+// Enter on a card shares only if that card is the selected one; any other card just gets selected by the native click.
+const shouldShareOnEnter = (el) => el.classList?.contains('source') && el.getAttribute('aria-pressed') === 'true';
+// Esc also disarms a pending two-step confirmation (Sair, ×).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  disarmLeave();
+  if (armedKick.id) armKick('');
+});
+// Picker shortcuts: Esc goes back (unless it only closed a popover), Enter shares the selected card.
+document.addEventListener('keydown', (e) => {
+  if ($('picker').hidden || e.defaultPrevented || starting) return;
+  if (e.key === 'Escape') $('picker-back').click();
+  else if (e.key === 'Enter' && picked && !conflict() && (e.target === document.body || shouldShareOnEnter(e.target))) {
+    e.preventDefault(); // on a focused card it would also "click" it
+    pickSource(picked);
+  }
+});
+$('use-system-sound').addEventListener('click', () => {
+  const radio = document.querySelector('input[name="audio"][value="system"]');
+  radio.checked = true;
+  radio.dispatchEvent(new Event('change'));
+  $('share-confirm').focus(); // the button that held focus just vanished
 });
 document.addEventListener('fullscreenchange', () => {
   const fs = Boolean(document.fullscreenElement);
@@ -1037,7 +1215,7 @@ $('quality').addEventListener('change', () => {
   pref.set('quality', $('quality').value);
   syncOptionsSummary();
 });
-const savedAudio = pref.get('audio', 'none');
+const savedAudio = pref.get('audio', 'system'); // first time: the PC sound, what most people want to share
 if (Object.hasOwn(AUDIO_LABEL, savedAudio)) document.querySelector(`input[name="audio"][value="${savedAudio}"]`).checked = true;
 // "De qual saída" only means something for "Som do PC": otherwise it is hidden, not greyed out.
 const syncScope = () => {
@@ -1056,6 +1234,7 @@ $('output-scope').value = pref.get('outputScope', 'default') === 'all' ? 'all' :
 syncScope();
 syncOptionsSummary();
 $('nickname').value = pref.get('nickname', '');
+($('nickname').value ? $('code') : $('nickname')).focus();
 toggleAudience(pref.get('audience', '1') === '1');
 $('start-fullscreen').checked = pref.get('fullscreen', '') === '1';
 $('volume').value = pref.get('volume', '100');
