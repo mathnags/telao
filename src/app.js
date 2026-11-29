@@ -904,9 +904,6 @@ function joinRoom(event) {
     return;
   }
   const code = Telao.normalizeRoomCode($('code').value);
-  // The room's fullscreen button remembers its last state; this must run inside the submit gesture.
-  // The video shows black until a stream arrives.
-  if (pref.get('fullscreen', '') === '1') $('stage').requestFullscreen().catch((err) => console.warn('fullscreen refused:', err.message));
   homeBusy($('join-submit'));
   enterRoom(code, name, false);
 }
@@ -1272,9 +1269,7 @@ function leaveRoom() {
 }
 
 function toggleFullscreen() {
-  const enter = !document.fullscreenElement;
-  pref.set('fullscreen', enter ? '1' : ''); // only the person's own toggle is a choice; Esc or leaving a room is not
-  if (enter) $('stage').requestFullscreen().catch(() => {});
+  if (!document.fullscreenElement) $('stage').requestFullscreen().catch(() => {});
   else document.exitFullscreen().catch(() => {});
 }
 

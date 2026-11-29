@@ -31,7 +31,7 @@ async function createRoom(win, name) {
 // Joins a room by code (fullscreen pref off) and waits until the room list arrived.
 async function joinRoom(win, name, code) {
   await js(win, `document.getElementById('nickname').value = ${JSON.stringify(name)}; document.getElementById('code').value = ${JSON.stringify(code)};
-    localStorage.setItem('telao.fullscreen', ''); document.getElementById('join-form').requestSubmit();`, true);
+    document.getElementById('join-form').requestSubmit();`, true);
   await until(win, "/^(Na sala|Assistindo)/.test(document.getElementById('watch-status').textContent)", 20000);
 }
 // Leaving while sharing to someone (and removing a member) asks first: click, wait out the double-click guard, click again.
@@ -138,29 +138,14 @@ app.whenReady().then(async () => {
     console.log('room code:', code, '| audio:', audio, `| ${q1} capture:`, captured);
     await wait(1500); // let the host register its id with the signaling server
 
-    // Join without a nickname is refused; then with one. userGesture=true: fullscreen needs activation.
+    // Join without a nickname is refused; then with one.
     await js(viewer, `document.getElementById('code').value = ${JSON.stringify(code.toUpperCase())}; document.getElementById('join-form').requestSubmit();`, true);
     await until(viewer, "document.getElementById('nickname-error').textContent.includes('apelido')", 3000);
-    viewer.focus(); // a real click focuses the window; fullscreen is refused for unfocused documents
-    await wait(300);
-    await js(
-      viewer,
-      `document.getElementById('nickname').value = '  Smoke  Tester ';
-       localStorage.setItem('telao.fullscreen', '1');
-       document.getElementById('join-form').requestSubmit();`,
-      true,
-    );
+    await js(viewer, "document.getElementById('nickname').value = '  Smoke  Tester '; document.getElementById('join-form').requestSubmit();", true);
     const size = await until(viewer, "(v => v.videoWidth && `${v.videoWidth}x${v.videoHeight}`)(document.getElementById('remote'))");
-    // Two windows of one app on one desktop sometimes leave html fullscreen pending: test-only
-    // (phase 0 covers the single-window case), so warn loudly instead of failing.
-    const autoFs = await until(viewer, isFs, 5000).catch(() => false);
-    console.log(autoFs ? 'fullscreen: the remembered fullscreen choice opens the room in fullscreen' : 'WARNING: the remembered fullscreen choice did not engage in the two-window test');
-    if (autoFs) { // Esc or leaving only exits: it must not rewrite the remembered choice
-      await js(viewer, 'document.exitFullscreen()');
-      await until(viewer, '!document.fullscreenElement', 5000);
-      if ((await js(viewer, "localStorage.getItem('telao.fullscreen')")) !== '1') throw new Error('fullscreenchange rewrote the fullscreen pref');
-      console.log('fullscreen: leaving it without the toggle keeps the remembered choice');
-    }
+    // Joining never starts in fullscreen (the founder removed that option): F, the button or a double-click do it.
+    if (await js(viewer, 'Boolean(document.fullscreenElement)')) throw new Error('joining started in fullscreen');
+    console.log('fullscreen: joining opens the room windowed');
     if (process.env.SMOKE_STATS) {
       await wait(20000);
       const stats = await js(host, `(async () => {
@@ -328,7 +313,7 @@ app.whenReady().then(async () => {
 
     // ---- phase 3b: searching for a room that does not exist, then "Cancelar" ----
     const lost = await newWindow(viewerLog);
-    await js(lost, "document.getElementById('nickname').value = 'Perdido'; document.getElementById('code').value = 'k7mq2xpa9d'; localStorage.setItem('telao.fullscreen', ''); connectRoom = () => {}; document.getElementById('join-form').requestSubmit();", true); // the server answers "no such room" at once; a room that never answers is simulated
+    await js(lost, "document.getElementById('nickname').value = 'Perdido'; document.getElementById('code').value = 'k7mq2xpa9d'; connectRoom = () => {}; document.getElementById('join-form').requestSubmit();", true); // the server answers "no such room" at once; a room that never answers is simulated
     await until(lost, "!document.getElementById('stage-wait').hidden", 8000).catch(async (e) => { console.error(await js(lost, "JSON.stringify({ r: Boolean(room), slow: room?.slow, st: document.getElementById('watch-status').textContent, home: document.getElementById('home').hidden, ended: document.getElementById('room-ended-text').textContent })")); throw e; });
     const waiting = await js(lost, "[document.getElementById('share-start').hidden, getComputedStyle(document.getElementById('audience-toggle')).display === 'none', getComputedStyle(document.getElementById('audience-panel')).display === 'none'].join(',')");
     if (waiting !== 'true,true,true') throw new Error('while searching, the room shows its controls: ' + waiting);
