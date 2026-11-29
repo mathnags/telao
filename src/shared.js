@@ -392,7 +392,132 @@
   };
   const errorMessage = (type) => ERRORS[type] || 'Não consegui conectar. Tente de novo em instantes.';
 
+  // ---- viewer-side link health (from getStats of the call being watched) ----
+  // Small playout cushion for the viewer: 0 turns every network wobble into a visible stall.
+  const JITTER_BUFFER_MS = 120; // RTCRtpReceiver.jitterBufferTarget is in milliseconds
+  const LINK_WINDOW_MS = 10000;
+  const LINK_HISTORY_MS = 60000;
+
+  // One cumulative sample from an RTCStatsReport (a Map-like with forEach/get).
+  function linkSample(report) {
+    const s = { t: 0, fps: null, w: null, h: null, freezes: null, freezeMs: 0, dropped: 0, lost: 0, received: 0, jitterMs: null, audioJitterMs: null, jbDelay: 0, jbCount: 0, nack: 0, pli: 0, fir: 0, rttMs: null, route: null };
+    let pairId = null;
+    report.forEach((x) => {
+      if (x.type === 'inbound-rtp' && (x.kind || x.mediaType) === 'video') {
+        s.t = x.timestamp;
+        s.fps = x.framesPerSecond ?? null;
+        s.w = x.frameWidth ?? null;
+        s.h = x.frameHeight ?? null;
+        s.freezes = x.freezeCount ?? null;
+        s.freezeMs = (x.totalFreezesDuration ?? 0) * 1000;
+        s.dropped = x.framesDropped ?? 0;
+        s.lost = x.packetsLost ?? 0;
+        s.received = x.packetsReceived ?? 0;
+        s.jitterMs = x.jitter != null ? x.jitter * 1000 : null;
+        s.jbDelay = x.jitterBufferDelay ?? 0;
+        s.jbCount = x.jitterBufferEmittedCount ?? 0;
+        s.nack = x.nackCount ?? 0;
+        s.pli = x.pliCount ?? 0;
+        s.fir = x.firCount ?? 0;
+      } else if (x.type === 'inbound-rtp' && (x.kind || x.mediaType) === 'audio') {
+        s.audioJitterMs = x.jitter != null ? x.jitter * 1000 : null;
+      } else if (x.type === 'transport' && x.selectedCandidatePairId) pairId = x.selectedCandidatePairId;
+    });
+    let pair = pairId && report.get(pairId);
+    if (!pair) report.forEach((x) => { if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') pair = x; });
+    if (pair) {
+      s.rttMs = pair.currentRoundTripTime != null ? pair.currentRoundTripTime * 1000 : null;
+      const types = [pair.localCandidateId, pair.remoteCandidateId].map((id) => report.get(id)?.candidateType);
+      s.route = types.includes('relay') ? 'relay' : types.every(Boolean) ? 'direct' : null;
+    }
+    return s;
+  }
+
+  // Keeps the samples of the last minute, plus the first one of the session.
+  function pushLinkSample(hist, sample) {
+    const prev = hist.all[hist.all.length - 1];
+    // A counter going backwards means the stream restarted: measure from scratch.
+    if (prev && (sample.received < prev.received || (sample.freezes != null && prev.freezes != null && sample.freezes < prev.freezes))) {
+      hist.all = [sample];
+      hist.first = sample;
+      return;
+    }
+    hist.all.push(sample);
+    hist.first ??= sample;
+    while (hist.all.length > 1 && sample.t - hist.all[0].t > LINK_HISTORY_MS) hist.all.shift();
+  }
+
+  const pct = (lost, got) => (lost + got > 0 ? (100 * Math.max(0, lost)) / (lost + got) : 0);
+  const freezesOf = (a, b) => (b.freezes != null ? b.freezes - (a.freezes ?? 0) : b.dropped - a.dropped); // no freezeCount: dropped frames stand in
+  const fmt = (n, d = 1) => n.toFixed(d).replace('.', ',');
+
+  // Numbers over the last ~10 s and the whole session, plus a plain-words verdict.
+  function summarizeLink(hist) {
+    const last = hist.all[hist.all.length - 1];
+    if (!last || !hist.first || last === hist.first) return null;
+    const win = hist.all.find((x) => last.t - x.t <= LINK_WINDOW_MS) ?? hist.all[0];
+    const minute = hist.all[0];
+    const bufMs = (a) => (last.jbCount > a.jbCount ? (1000 * (last.jbDelay - a.jbDelay)) / (last.jbCount - a.jbCount) : null);
+    const out = {
+      fps: last.fps, w: last.w, h: last.h, jitterMs: last.jitterMs, rttMs: last.rttMs, route: last.route,
+      estimated: last.freezes == null,
+      freezesMinute: freezesOf(minute, last),
+      freezesSession: freezesOf(hist.first, last),
+      freezeSecSession: (last.freezeMs - hist.first.freezeMs) / 1000,
+      lossWindow: pct(last.lost - win.lost, last.received - win.received),
+      lossSession: pct(last.lost - hist.first.lost, last.received - hist.first.received),
+      bufferWindowMs: bufMs(win),
+      bufferSessionMs: bufMs(hist.first),
+      nack: last.nack - hist.first.nack,
+      pli: last.pli - hist.first.pli,
+      fir: last.fir - hist.first.fir,
+    };
+    // Audio jitter over the window when there is audio; otherwise video jitter only counts together with some loss.
+    const aj = hist.all.filter((x) => x.t >= win.t && x.audioJitterMs != null).map((x) => x.audioJitterMs);
+    out.jitterWindowMs = aj.length ? aj.reduce((a, b) => a + b, 0) / aj.length : null;
+    const jittery = out.jitterWindowMs != null ? out.jitterWindowMs >= 30 : (out.jitterMs ?? 0) >= 30 && out.lossWindow >= 1;
+    const wobbly = out.lossWindow >= 2 || jittery;
+    const lowFps = out.fps != null && out.fps < 15 && out.lossWindow < 1;
+    out.keyframesWindow = last.pli - win.pli + (last.fir - win.fir);
+    const stalled = lowFps && out.keyframesWindow > 0; // asking for key frames while the picture is stuck: a real stall
+    const reasons = [];
+    if (wobbly) reasons.push('A internet entre vocês está oscilando');
+    else if (lowFps) reasons.push('Quem compartilha está enviando poucos quadros (veja o Diagnóstico dele)');
+    if (out.route === 'relay') reasons.push('Conexão passando por um servidor intermediário');
+    out.reasons = reasons;
+    out.good = out.freezesMinute === 0 && !wobbly && !stalled;
+    out.idle = lowFps && !wobbly && !stalled; // few frames and no loss: a still screen also counts as "freezes", so do not call it unstable
+    const size = out.h ? `${out.h}p` : null;
+    out.line = out.idle
+      ? ['Poucos quadros', size, `${Math.round(out.fps)} fps`, out.freezesMinute > 0 && `${out.freezesMinute} travadas no último minuto`].filter(Boolean).join(' · ') + ' (normal se a tela estiver parada)'
+      : out.good
+      ? ['Boa', size, out.fps != null && `${Math.round(out.fps)} fps`, `${out.freezesSession} travadas na sessão`].filter(Boolean).join(' · ')
+      : ['Instável', out.freezesMinute > 0 && `${out.freezesMinute} travadas no último minuto`, out.lossWindow >= 0.1 && `perda ${fmt(out.lossWindow)}%`, !out.freezesMinute && out.lossWindow < 0.1 && size].filter(Boolean).join(' · ');
+    return out;
+  }
+
+  // Everything, for the user to paste in a message.
+  function linkReport(o) {
+    const n = (v, d = 0, u = '') => (v == null ? '?' : fmt(v, d) + u);
+    return [
+      `Conexão: ${o.line}`,
+      ...o.reasons,
+      `Vídeo: ${o.w ?? '?'}×${o.h ?? '?'} · ${n(o.fps, 0)} fps`,
+      `Travadas${o.estimated ? ' (estimadas por quadros descartados)' : ''}: ${o.freezesMinute} no último minuto · ${o.freezesSession} na sessão (${fmt(o.freezeSecSession)} s paradas)`,
+      `Perda de pacotes: ${fmt(o.lossWindow)}% nos últimos 10 s · ${fmt(o.lossSession)}% na sessão`,
+      `Oscilação (jitter): ${n(o.jitterMs, 1, ' ms')}`,
+      `Atraso do buffer: ${n(o.bufferWindowMs, 0, ' ms')} nos últimos 10 s · ${n(o.bufferSessionMs, 0, ' ms')} na sessão`,
+      `Pedidos de reenvio (NACK): ${o.nack} · quadro-chave (PLI/FIR): ${o.pli}/${o.fir}`,
+      `RTT: ${n(o.rttMs, 0, ' ms')} · rota: ${o.route === 'relay' ? 'por servidor (relay)' : o.route === 'direct' ? 'direta' : '?'}`,
+    ].join('\n');
+  }
+
   const api = {
+    JITTER_BUFFER_MS,
+    linkSample,
+    pushLinkSample,
+    summarizeLink,
+    linkReport,
     createRoomCode,
     normalizeRoomCode,
     extractRoomCode,

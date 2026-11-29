@@ -400,6 +400,9 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 #live-pop .audience { margin: 0; }
 /* Who watches first, how it goes next, the set-up last: two secondary lines, one size (13px). */
 #live-pop .small { margin: 0; max-width: none; text-wrap: pretty; }
+#sound-pop { width: 280px; }
+.link-title { color: var(--muted); font-size: 13px; margin-bottom: -6px; }
+#link-out { white-space: pre-line; margin: 0; max-width: none; text-wrap: pretty; }
 #keys-open { min-height: 32px; padding: 4px 8px 4px 0; font-size: 13px; color: var(--muted); }
 #keys-open:hover { background: none; color: var(--text); }
 #viewers { color: var(--text); }

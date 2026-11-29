@@ -720,6 +720,7 @@ $('live-pop').addEventListener('open', () => {
 });
 $('live-pop').addEventListener('close', stopDiag); // no stats queries while nobody looks
 $('diag-copy').addEventListener('click', () => copyText(diagDetails, $('diag-copy')));
+$('link-copy').addEventListener('click', () => copyText(linkText, $('link-copy')));
 
 const copiedTimers = new WeakMap();
 // Copies text and flashes "Copiado!" (or the button's data-done) before going back to its idle words (data-idle).
@@ -1081,9 +1082,50 @@ function stopWatching(r) {
   const w = r.watching;
   r.watching = null;
   if (!w) return;
+  stopLinkStats(w);
   w.call?.close();
   w.conn.close();
   $('remote').srcObject = null;
+}
+
+// What the viewer receives, from getStats() every 2 s while a screen plays; stops with the watch (no stray timer).
+let linkText = '';
+function showLink(line, text) {
+  linkText = text;
+  $('link-out').textContent = line;
+  $('link-copy').disabled = !text;
+}
+function stopLinkStats(w) {
+  clearInterval(w.linkTimer);
+  w.linkTimer = null;
+  showLink('Medindo…', '');
+}
+function startLinkStats(r, call) {
+  const w = r.watching;
+  const hist = { all: [], first: null };
+  let busy = false;
+  let lastFreezes = null;
+  clearInterval(w.linkTimer);
+  w.linkTimer = setInterval(async () => {
+    if (busy || r.watching?.call !== call) return;
+    busy = true;
+    try {
+      const sample = Telao.linkSample(await call.peerConnection.getStats());
+      if (r.watching?.call !== call || !sample.t) return; // no video report yet
+      Telao.pushLinkSample(hist, sample);
+      const sum = Telao.summarizeLink(hist);
+      if (!sum) return;
+      const report = Telao.linkReport(sum);
+      showLink([sum.line, ...sum.reasons].join('\n'), report);
+      const freezes = sum.freezesSession;
+      if (lastFreezes != null && freezes > lastFreezes) console.warn('[telao] video froze', report);
+      lastFreezes = freezes;
+    } catch (err) {
+      console.warn('link stats failed', err);
+    } finally {
+      busy = false;
+    }
+  }, 2000);
 }
 
 function answerCall(r, call) {
@@ -1096,8 +1138,10 @@ function answerCall(r, call) {
   call.on('stream', (stream) => {
     if (r.watching?.call !== call) return;
     for (const rec of call.peerConnection.getReceivers()) {
-      if ('jitterBufferTarget' in rec) rec.jitterBufferTarget = 0; // lowest latency the browser allows
+      // A small cushion (video and audio alike, to keep lip-sync): at 0 every network wobble shows as a stall.
+      if ('jitterBufferTarget' in rec) rec.jitterBufferTarget = Telao.JITTER_BUFFER_MS;
     }
+    if (!r.watching.linkTimer) startLinkStats(r, call); // the stream event fires once per track
     $('remote').srcObject = stream;
     renderRoom();
   });
@@ -1157,6 +1201,7 @@ function renderRoom() {
     }).filter(Boolean),
   );
   const mine = Boolean(broadcaster);
+  for (const id of ['link-title', 'link-out', 'link-copy']) $(id).hidden = !r?.watching; // nothing to measure unless we watch
   $('share-start').hidden = !snap || mine;
   // The big orange button only while the stage is empty; with a screen on, it is a quiet action.
   $('share-start').classList.toggle('primary', sharers.length === 0);

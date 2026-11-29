@@ -497,3 +497,60 @@ test('normalizeRoomCode and describeCodeProblem use the extraction, and keep the
   assert.equal(describeCodeProblem('Entra aí: k7mq-2xpa-9d'), null);
   assert.equal(normalizeRoomCode('k7mq2xpa9o'), null);
 });
+
+test('link summary: good link, unstable link, relay, and estimated freezes', () => {
+  const { linkSample, pushLinkSample, summarizeLink, linkReport, JITTER_BUFFER_MS } = require('../src/shared');
+  assert.equal(JITTER_BUFFER_MS, 120);
+  const mk = (t, o = {}, cand = 'host') => {
+    const m = new Map([
+      ['v', { type: 'inbound-rtp', kind: 'video', timestamp: t, framesPerSecond: 58, frameWidth: 1920, frameHeight: 1080, freezeCount: 0, totalFreezesDuration: 0, packetsLost: 0, packetsReceived: t / 10, jitter: 0.004, jitterBufferDelay: t / 5000, jitterBufferEmittedCount: t / 10, ...o }],
+      ['t', { type: 'transport', selectedCandidatePairId: 'p' }],
+      ['p', { type: 'candidate-pair', currentRoundTripTime: 0.03, localCandidateId: 'l', remoteCandidateId: 'r' }],
+      ['l', { type: 'local-candidate', candidateType: 'host' }],
+      ['r', { type: 'remote-candidate', candidateType: cand }],
+    ]);
+    return linkSample(m);
+  };
+  const run = (f) => {
+    const hist = { all: [], first: null };
+    for (let t = 0; t <= 12000; t += 2000) pushLinkSample(hist, f(t));
+    return summarizeLink(hist);
+  };
+  assert.equal(summarizeLink({ all: [], first: null }), null);
+  // Still screen: few frames, no loss, no freezes -> idle. A real stall (freezes, key frames being requested) is not.
+  const still = run((t) => mk(t, { framesPerSecond: 0, freezeCount: 1 }));
+  assert.equal(still.idle, true);
+  assert.equal(still.line, 'Poucos quadros · 1080p · 0 fps (normal se a tela estiver parada)');
+  const idleFreezes = run((t) => mk(t, { framesPerSecond: 0, freezeCount: t / 6000 }));
+  assert.match(idleFreezes.line, /^Poucos quadros · 1080p · 0 fps · 2 travadas no último minuto \(normal/);
+  const stuck = run((t) => mk(t, { framesPerSecond: 0, freezeCount: t / 6000, pliCount: t / 4000 }));
+  assert.equal(stuck.idle, false);
+  assert.match(stuck.line, /^Instável · 2 travadas no último minuto/);
+  // Jitter: audio over the window decides; without audio, video jitter needs some loss too.
+  const withAudio = (aj) => (t) => { const m = mk(t); const a = linkSample(new Map([['a', { type: 'inbound-rtp', kind: 'audio', timestamp: t, jitter: aj }]])); return { ...m, audioJitterMs: a.audioJitterMs }; };
+  assert.equal(run(withAudio(0.05)).reasons[0], 'A internet entre vocês está oscilando');
+  assert.deepEqual(run(withAudio(0.005)).reasons, []);
+  assert.deepEqual(run((t) => mk(t, { jitter: 0.05 })).reasons, []); // video jitter alone, no loss
+  assert.deepEqual(run((t) => mk(t, { jitter: 0.05, packetsLost: t / 800 })).reasons, ['A internet entre vocês está oscilando']); // ~1.2% loss
+  // A counter going backwards restarts the history.
+  const h = { all: [], first: null };
+  pushLinkSample(h, mk(2000));
+  pushLinkSample(h, mk(4000));
+  pushLinkSample(h, mk(6000, { packetsReceived: 1 }));
+  assert.equal(h.all.length, 1);
+  assert.equal(h.first, h.all[0]);
+  const good = run((t) => mk(t));
+  assert.equal(good.line, 'Boa · 1080p · 58 fps · 0 travadas na sessão');
+  assert.deepEqual(good.reasons, []);
+  assert.equal(good.rttMs, 30);
+  assert.equal(Math.round(good.bufferSessionMs), 2);
+  const bad = run((t) => mk(t, { freezeCount: t / 4000, packetsLost: t / 400, jitter: 0.05 }));
+  assert.match(bad.line, /^Instável · 3 travadas no último minuto · perda /);
+  assert.deepEqual(bad.reasons, ['A internet entre vocês está oscilando']);
+  const slow = run((t) => mk(t, { framesPerSecond: 8 }, 'relay'));
+  assert.deepEqual(slow.reasons, ['Quem compartilha está enviando poucos quadros (veja o Diagnóstico dele)', 'Conexão passando por um servidor intermediário']);
+  const est = run((t) => mk(t, { freezeCount: undefined, framesDropped: t / 2000 }));
+  assert.equal(est.estimated, true);
+  assert.equal(est.freezesSession, 6);
+  assert.match(linkReport(est), /estimadas/);
+});

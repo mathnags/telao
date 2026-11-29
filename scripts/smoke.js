@@ -247,6 +247,14 @@ app.whenReady().then(async () => {
     console.log('viewer chip follows the new source:', label);
     console.log('switched live to:', info, '| viewer picture now', viewerAspect, 'aspect (host', hostAspect.toFixed(3) + '), same connection');
 
+    // Viewer: playout cushion on every receiver, and the "Conexão" line fills in with measured numbers.
+    const targets = await js(viewer, "room.watching.call.peerConnection.getReceivers().map((r) => r.track.kind + ':' + r.jitterBufferTarget).join(' ')");
+    if (!/video:1[12]\d/.test(targets) || !/audio:1[12]\d/.test(targets)) throw new Error('jitterBufferTarget not ~120 on every receiver: ' + targets);
+    await until(viewer, "/\\d+p/.test(document.getElementById('link-out').textContent) && !document.getElementById('link-copy').disabled", 20000);
+    console.log('viewer jitterBufferTarget:', targets, '| link line:', JSON.stringify(await js(viewer, "document.getElementById('link-out').textContent")));
+    console.log('viewer link details:\n' +(await js(viewer, 'linkText')));
+    if (await js(viewer, "!room.watching.linkTimer")) throw new Error('link stats timer not running while watching');
+
     // Stop sharing: the room stays open, the viewer is told nobody is sharing.
     await clickTwice(host, '#stop'); // someone is watching, so it asks first ("Parar para 1 pessoa?")
     await until(viewer, "!document.getElementById('stage-empty').hidden && document.getElementById('stage-empty').textContent.includes('Ninguém está compartilhando') && document.getElementById('watch-status').textContent === 'Na sala' && !document.querySelector('#sharer-list .chip')", 15000);
