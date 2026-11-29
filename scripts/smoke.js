@@ -52,6 +52,10 @@ const newWindow = async (log) => {
 async function startHost(host, { audio, quality, selector, scope = 'default', mic = false }) {
   await js(host, "(() => { const b = document.getElementById('invite-share'); (b && b.offsetParent ? b : document.getElementById('share-start')).click(); })()");
   await until(host, `Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+  // Sound and quality are two buttons, each with its own popover and a one-line summary.
+  const pops = await js(host, `(() => { const open = (t, p) => { document.getElementById(t).click(); const v = !document.getElementById(p).hidden; document.getElementById(t).click(); return v; };
+    return [open('audio-toggle', 'audio-pop'), open('quality-toggle', 'quality-pop'), Boolean(document.querySelector('#audio-pop #mic, #audio-pop input[name=audio]')), Boolean(document.querySelector('#quality-pop #quality')), document.getElementById('audio-pop').hidden && document.getElementById('quality-pop').hidden].join(); })()`);
+  if (pops !== 'true,true,true,true,true') throw new Error('picker sound/quality popovers wrong: ' + pops);
   if (mic) await until(host, "document.getElementById('mic').options.length > 1", 5000).catch(() => console.warn('WARNING: no microphone found, mic mix not tested'));
   await js(
     host,
@@ -59,8 +63,11 @@ async function startHost(host, { audio, quality, selector, scope = 'default', mi
      document.getElementById('quality').value = '${quality}';
      document.getElementById('output-scope').value = '${scope}';
      if (${mic}) { const m = document.getElementById('mic'); m.value = m.options[1]?.value ?? ''; m.dispatchEvent(new Event('change')); }
+     document.getElementById('quality').dispatchEvent(new Event('change'));
      document.querySelector(${JSON.stringify(selector)}).click();`,
   );
+  const summary = await js(host, "document.getElementById('audio-summary').textContent + '|' + document.getElementById('quality-summary').textContent");
+  if (quality !== 'auto' && !/^\d+p · \d+ fps$/.test(summary.split('|')[1])) throw new Error('quality summary wrong: ' + summary);
   // A card click only selects: the picker stays until "Compartilhar tela".
   await wait(400);
   const held = await js(host, "!document.getElementById('picker').hidden && !document.getElementById('share-confirm').disabled && document.querySelectorAll('.source[aria-pressed=true]').length === 1");
@@ -171,12 +178,14 @@ app.whenReady().then(async () => {
       return codec + '|' + /stereo=1/.test(pc.remoteDescription.sdp); })()`);
     if (sdp !== 'H264|true') throw new Error('SDP not tuned (first video codec | answer stereo): ' + sdp);
     // Diagnostics panel shows what the encoder does (second sample has a bitrate).
-    await js(host, "document.getElementById('on-air').click()"); // opening the popover starts the stats
+    // "Desempenho" in the bar: the sender sees only "Sua transmissão"; "no ar" no longer carries the diagnostics.
+    const perfHost = await js(host, "document.getElementById('perf-toggle').click(), [!document.getElementById('perf-pop').hidden, !document.getElementById('diag').hidden, document.getElementById('perf-link').hidden, document.getElementById('perf-empty').hidden, !document.getElementById('live-pop').contains(document.getElementById('diag-out'))].join()"); // opening the popover starts the stats
+    if (perfHost !== 'true,true,true,true,true') throw new Error('performance popover (host) wrong: ' + perfHost);
     const diag = await until(host, "(t => /Vídeo:/.test(t) && /\\d+ kbps/.test(t) && t)(diagDetails)", 15000);
     const plainLine = await js(host, "document.getElementById('diag-out').textContent");
     if (/fps|kbps|limitado|H264/.test(plainLine.replace(/ · tente 720p( ou 30 fps)?/, '')) || !/^(Boa|Poucos quadros|Processador|Internet|Qualidade)/.test(plainLine)) throw new Error('diagnostics line is not plain: ' + plainLine);
     if (/limitado por: nada|no\(a\)/.test(diag)) throw new Error('diagnostic details still have the old wording');
-    await js(host, "document.getElementById('on-air').click()");
+    await js(host, "document.getElementById('perf-toggle').click()");
     // Real codec on the wire: must be H.264 when this PC can send it; hardware encoder is only logged.
     const enc = JSON.parse(await js(host, `(async () => {
       const pc = [...broadcaster.calls.values()][0].peerConnection;
@@ -264,6 +273,10 @@ app.whenReady().then(async () => {
     console.log('viewer jitterBufferTarget:', targets, '| link line:', JSON.stringify(await js(viewer, "document.getElementById('link-out').textContent")));
     console.log('viewer link details:\n' +(await js(viewer, 'linkText')));
     if (await js(viewer, "!room.watching.linkTimer")) throw new Error('link stats timer not running while watching');
+    await js(viewer, "document.getElementById('perf-toggle').click()");
+    const perfViewer = await js(viewer, "[!document.getElementById('perf-pop').hidden, !document.getElementById('perf-link').hidden, document.getElementById('diag').hidden, document.getElementById('perf-empty').hidden, !document.getElementById('sound-pop').contains(document.getElementById('link-out'))].join()");
+    await js(viewer, "document.getElementById('perf-toggle').click()");
+    if (perfViewer !== 'true,true,true,true,true') throw new Error('performance popover (viewer) wrong: ' + perfViewer);
 
     // Stop sharing: the room stays open, the viewer is told nobody is sharing.
     await clickTwice(host, '#stop'); // someone is watching, so it asks first ("Parar para 1 pessoa?")

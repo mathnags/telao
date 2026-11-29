@@ -559,7 +559,7 @@ test('link summary: good link, unstable link, relay, and estimated freezes', () 
   assert.match(bad.line, /^Instável · 3 travadas no último minuto · perda /);
   assert.deepEqual(bad.reasons, ['A internet entre vocês está oscilando']);
   const slow = run((t) => mk(t, { framesPerSecond: 8 }, 'relay'));
-  assert.deepEqual(slow.reasons, ['Quem compartilha está enviando poucos quadros (veja o Diagnóstico dele)', 'Conexão passando por um servidor intermediário']);
+  assert.deepEqual(slow.reasons, ['Quem compartilha está enviando poucos quadros (veja o Desempenho dele)', 'Conexão passando por um servidor intermediário']);
   const est = run((t) => mk(t, { freezeCount: undefined, framesDropped: t / 2000 }));
   assert.equal(est.estimated, true);
   assert.equal(est.freezesSession, 6);

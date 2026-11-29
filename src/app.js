@@ -263,13 +263,12 @@ function syncPickerHints() {
   $('picker').classList.toggle('conflict', bad);
   $('share-confirm').disabled = !picked || bad || starting;
 }
-// One line under the footer button summarising sound, mic and quality.
+// One line on each footer button: the sound (and mic) chosen, and the quality.
 function syncOptionsSummary() {
   const sound = AUDIO_LABEL[audioMode()];
-  const parts = [sound[0].toUpperCase() + sound.slice(1)];
-  if ($('mic').value) parts.push('microfone');
-  parts.push(Telao.qualityFor($('quality').value).label.split(' (')[0]); // "Automático (ajusta…)" -> "Automático"
-  $('options-summary').textContent = parts.join(' · ');
+  $('audio-summary').textContent = [sound[0].toUpperCase() + sound.slice(1), ...($('mic').value ? ['microfone'] : [])].join(' · ');
+  const q = Telao.qualityFor($('quality').value);
+  $('quality-summary').textContent = q.auto ? 'Automático' : `${q.height}p · ${q.fps} fps`;
 }
 
 // What we hand to WebRTC always has one video and exactly one audio track (silent if needed),
@@ -362,7 +361,7 @@ const FIXES = {
     radio.dispatchEvent(new Event('change'));
   }],
   mic: ['Escolher microfone', () => {
-    $('options-toggle').click(); // openPicker closed every popover synchronously; this one stays open
+    $('audio-toggle').click(); // openPicker closed every popover synchronously; this one stays open
     $('mic').focus();
   }],
 };
@@ -631,7 +630,8 @@ function stopBroadcast() {
   broadcaster = null;
   switching = false;
   $('preview').srcObject = null;
-  livePop.close(false); // its close handler stops the stats timer
+  // Its close handler stops the stats timer; while watching it stays open for the Conexão section.
+  if (!room?.watching) perfPop.close(false);
   disarmStop();
   setLiveError('');
   queue.tip = false;
@@ -715,13 +715,13 @@ async function updateDiag() {
   out.textContent = plain || 'Conectando…';
 }
 const stopDiag = () => clearInterval(diagTimer);
-$('live-pop').addEventListener('open', () => {
+$('perf-pop').addEventListener('open', () => {
   stopDiag();
   const tick = () => updateDiag().catch((err) => console.warn('stats failed', err));
   tick();
   diagTimer = setInterval(tick, 2000);
 });
-$('live-pop').addEventListener('close', stopDiag); // no stats queries while nobody looks
+$('perf-pop').addEventListener('close', stopDiag); // no stats queries while nobody looks
 $('diag-copy').addEventListener('click', () => copyText(diagDetails, $('diag-copy')));
 $('link-copy').addEventListener('click', () => copyText(linkText, $('link-copy')));
 
@@ -1204,7 +1204,10 @@ function renderRoom() {
     }).filter(Boolean),
   );
   const mine = Boolean(broadcaster);
-  for (const id of ['link-title', 'link-out', 'link-copy']) $(id).hidden = !r?.watching; // nothing to measure unless we watch
+  // The performance popover shows only what there is to measure: what we receive, what we send, or a short note.
+  $('perf-link').hidden = !r?.watching;
+  $('diag').hidden = !broadcaster;
+  $('perf-empty').hidden = Boolean(r?.watching || broadcaster);
   $('share-start').hidden = !snap || mine;
   // The big orange button only while the stage is empty; with a screen on, it is a quiet action.
   $('share-start').classList.toggle('primary', sharers.length === 0);
@@ -1444,13 +1447,15 @@ $('join-cancel').addEventListener('click', () => {
   $(create ? 'create-room' : 'code').focus();
 });
 popover($('sound-toggle'), $('sound-pop'), () => $('volume'));
+const perfPop = popover($('perf-toggle'), $('perf-pop'), () => $('perf-pop'));
 popover($('invite-open'), $('invite-pop'), () => $('invite-pop-copy'));
 // The shortcut sheet: "?" or the "Atalhos" item of the on-air popover; Esc, "?" or a click outside close it.
 const keysSheet = popover($('keys-open'), $('keys-sheet'), () => $('keys-sheet'), { returnFocus: true });
-const livePop = popover($('on-air'), $('live-pop'), () => $('live-pop'));
-const optionsPop = popover($('options-toggle'), $('options-pop'), () => document.querySelector('input[name="audio"]:checked'));
+popover($('on-air'), $('live-pop'), () => $('live-pop'));
+const audioPop = popover($('audio-toggle'), $('audio-pop'), () => document.querySelector('input[name="audio"]:checked'));
+const qualityPop = popover($('quality-toggle'), $('quality-pop'), () => $('quality'));
 // A short window opens the options in a column on the left: the cards make room instead of sitting under it.
-for (const type of ['open', 'close']) $('options-pop').addEventListener(type, () => $('picker').classList.toggle('options-open', optionsPop.isOpen));
+for (const type of ['open', 'close']) for (const pop of ['audio-pop', 'quality-pop']) $(pop).addEventListener(type, () => $('picker').classList.toggle('options-open', audioPop.isOpen || qualityPop.isOpen));
 // The cards stop above the footer, whatever height it has (it wraps in a narrow window).
 new ResizeObserver(() => $('picker').style.setProperty('--footer-h', `${$('picker-actions').offsetHeight}px`)).observe($('picker-actions'));
 

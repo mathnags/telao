@@ -36,6 +36,9 @@
       <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6" /><path d="M22 11h-6" /></symbol>
       <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
     </svg>
 
@@ -88,13 +91,13 @@
                 <p id="code-ok" class="muted hint ok" aria-hidden="true" hidden><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-check" /></svg>Código completo</p>
                 <button id="last-room" type="button" class="link" hidden>Entrar de novo em <span id="last-room-code" class="mono"></span></button>
               </div>
-              <button id="join-submit" class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg><span class="label">Entrar</span></button>
+              <button id="join-submit" class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-arrow-right" /></svg><span class="label">Entrar</span></button>
             </form>
           </div>
           <div class="or" aria-hidden="true"><span>ou</span></div>
           <div class="action">
             <h2 id="create-title" class="sr-only">Criar uma sala</h2>
-            <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg><span class="label">Criar sala</span></button>
+            <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-plus" /></svg><span class="label">Criar sala</span></button>
             <p class="muted hint">Você cria a sala e recebe o código para mandar.</p>
           </div>
         </div>
@@ -111,18 +114,18 @@
       <p id="picker-error" class="error" role="alert"></p>
       <div id="sources" role="group" aria-label="Telas e janelas">
         <section id="screens-group" class="source-group" aria-labelledby="screens-title" hidden>
-          <h3 id="screens-title" class="group-title">Telas</h3><p class="group-help">mostra tudo o que aparece no monitor</p>
+          <div class="group-head"><h3 id="screens-title" class="group-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-monitor" /></svg>Telas</h3><p class="group-help">mostra tudo o que aparece no monitor</p></div>
           <div id="screens" class="grid"></div>
         </section>
         <section id="windows-group" class="source-group" aria-labelledby="windows-title" hidden>
-          <h3 id="windows-title" class="group-title">Janelas</h3><p class="group-help">mostra só um programa; dá para levar só o som dele</p>
+          <div class="group-head"><h3 id="windows-title" class="group-title"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-window" /></svg>Janelas</h3><p class="group-help">mostra só um programa; dá para levar só o som dele</p></div>
           <div id="windows" class="grid"></div>
         </section>
       </div>
       <footer id="picker-actions" class="picker-actions">
         <div class="menu-anchor">
-          <button id="options-toggle" class="ghost" aria-expanded="false" aria-controls="options-pop"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg><span class="sr-only">Som e qualidade: </span><span id="options-summary">Sem som · Automático</span></button>
-          <div id="options-pop" class="popover glass up" role="group" aria-label="Som e qualidade" tabindex="-1" hidden>
+          <button id="audio-toggle" class="ghost" aria-expanded="false" aria-controls="audio-pop"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-volume" /></svg><span class="sr-only">Som: </span><span id="audio-summary">Sem som</span></button>
+          <div id="audio-pop" class="popover glass up" role="group" aria-label="Som" tabindex="-1" hidden>
             <fieldset>
               <legend>Som</legend>
               <label class="check"><input type="radio" name="audio" value="none" checked /> Sem som</label>
@@ -140,6 +143,11 @@
               <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-mic" /></svg>Microfone</span>
               <select id="mic"><option value="">Nenhum</option></select>
             </label>
+          </div>
+        </div>
+        <div class="menu-anchor">
+          <button id="quality-toggle" class="ghost" aria-expanded="false" aria-controls="quality-pop"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-gauge" /></svg><span class="sr-only">Qualidade: </span><span id="quality-summary">Automático</span></button>
+          <div id="quality-pop" class="popover glass up" role="group" aria-label="Qualidade" tabindex="-1" hidden>
             <label class="select" for="quality">
               <span><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-gauge" /></svg>Qualidade</span>
               <select id="quality"></select>
@@ -176,9 +184,22 @@
             <input id="volume" type="range" min="0" max="100" step="1" value="100" />
             <label for="sink">Saída de som</label>
             <select id="sink"><option value="">Saída padrão</option></select>
-            <span id="link-title" class="link-title">Conexão</span>
-            <p id="link-out" class="muted small">Medindo…</p>
-            <button id="link-copy" class="ghost" type="button" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar detalhes</span></button>
+          </div>
+        </div>
+        <div class="menu-anchor">
+          <button id="perf-toggle" class="ghost icon-only" aria-expanded="false" aria-controls="perf-pop" aria-label="Desempenho" title="Desempenho: como está a conexão e a transmissão"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-activity" /></svg></button>
+          <div id="perf-pop" class="popover glass" role="group" aria-label="Desempenho" tabindex="-1" hidden>
+            <section id="perf-link" class="diag">
+              <span id="link-title" class="link-title">Conexão</span>
+              <p id="link-out" class="muted small">Medindo…</p>
+              <button id="link-copy" class="ghost" type="button" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar detalhes</span></button>
+            </section>
+            <section id="diag" class="diag">
+              <span id="diag-title" class="link-title">Sua transmissão</span>
+              <p id="diag-out" class="muted small">Como está a transmissão aparece quando alguém estiver assistindo.</p>
+              <button id="diag-copy" class="ghost" type="button" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar detalhes</span></button>
+            </section>
+            <p id="perf-empty" class="muted small">Aparece aqui quando você assistir ou compartilhar uma tela.</p>
           </div>
         </div>
         <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc."><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
@@ -195,10 +216,6 @@
                 <p id="viewers"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo ainda</span></p>
                 <ul id="viewer-list"></ul>
               </section>
-              <div id="diag" class="diag">
-                <p id="diag-out" class="muted small">Como está a transmissão aparece quando alguém estiver assistindo.</p>
-                <button id="diag-copy" class="ghost" type="button" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar detalhes</span></button>
-              </div>
               <p id="live-info" class="muted small"></p>
               <button id="keys-open" class="ghost" aria-expanded="false" aria-controls="keys-sheet" aria-keyshortcuts="?"><span class="label">Atalhos</span><kbd>?</kbd></button>
             </div>

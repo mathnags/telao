@@ -489,7 +489,7 @@
     const stalled = lowFps && out.keyframesWindow > 0; // asking for key frames while the picture is stuck: a real stall
     const reasons = [];
     if (wobbly) reasons.push('A internet entre vocês está oscilando');
-    else if (lowFps) reasons.push('Quem compartilha está enviando poucos quadros (veja o Diagnóstico dele)');
+    else if (lowFps) reasons.push('Quem compartilha está enviando poucos quadros (veja o Desempenho dele)');
     if (out.route === 'relay') reasons.push('Conexão passando por um servidor intermediário');
     out.reasons = reasons;
     out.good = out.freezesMinute === 0 && !wobbly && !stalled;
