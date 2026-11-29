@@ -64,9 +64,10 @@
   }
 
   // Host picks one; bitrate is per viewer (mesh), so upload ≈ kbps × viewers.
-  // auto: capture up to 1080p60 with a high ceiling and let WebRTC balance resolution vs fps.
+  // auto: capture up to 1080p30 and let WebRTC balance resolution vs fps. 30, not 60: capturing
+  // 1080p60 next to a game maxed the sharer's CPU and froze viewers (founder, 2026-11-29).
   const QUALITY = {
-    auto: { label: 'Automático (ajusta à internet)', width: 1920, height: 1080, fps: 60, kbps: 8000, auto: true },
+    auto: { label: 'Automático (ajusta à internet)', width: 1920, height: 1080, fps: 30, kbps: 5000, auto: true },
     '1080p60': { label: '1920×1080 · 60 fps', width: 1920, height: 1080, fps: 60, kbps: 8000 },
     '1080p30': { label: '1920×1080 · 30 fps', width: 1920, height: 1080, fps: 30, kbps: 5000 },
     '720p60': { label: '1280×720 · 60 fps', width: 1280, height: 720, fps: 60, kbps: 5000 },
