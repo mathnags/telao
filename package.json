@@ -1,6 +1,6 @@
 {
   "name": "telao",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Share your screen with friends over WebRTC, low latency, no chat/voice.",
   "main": "src/main.js",
   "private": true,
