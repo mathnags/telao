@@ -1,7 +1,7 @@
 # Status — Telão
 
 **Fase atual:** 4 — Construção. v0.6.4 publicada em 2026-11-29 (lotes 21–23: simplificação da sala e do início, sem entrar em tela cheia, folga de 120 ms contra travadas e linha "Conexão" para quem assiste; antes, v0.6.3 com os lotes 19–20 e v0.6.2 com os lotes 13–18), autorizada pelo fundador. Download: https://github.com/mathnags/telao/releases/latest
-**Atualizado em:** 2026-11-29 (lote 24 revisado, não publicado)
+**Atualizado em:** 2026-11-29 (v0.6.5 publicada: lotes 24–25)
 
 ## Feito
 - Decisões do fundador (2026-11-27): um app Electron para todos, sinalização PeerJS pública + STUN grátis (custo R$0), opção de incluir o som do PC, e pesquisa e marketing pulados.
