@@ -446,10 +446,13 @@ test('after a handoff, a screen id from the last list stays with its owner', () 
 test('describeCodeProblem says what is wrong with a pasted code', () => {
   assert.equal(describeCodeProblem('K7MQ-2XPA-9D'), null);
   assert.equal(describeCodeProblem(peerIdFor('k7mq2xpa9d')), null); // optional telao prefix
+  assert.deepEqual(describeCodeProblem('telaok7mq2xpa9dx'), { kind: 'long', n: 1 }); // prefix cut even when the rest is one too long
   assert.deepEqual(describeCodeProblem('k7mq-2xpa'), { kind: 'short', n: 2 });
   assert.deepEqual(describeCodeProblem('k7mq2xpa9dxyz'), { kind: 'long', n: 3 });
-  assert.deepEqual(describeCodeProblem('k7mq2xpa91'), { kind: 'chars', n: 0 }); // right length, '1' is not used
-  assert.deepEqual(describeCodeProblem('k7mq 2xpo 9d'), { kind: 'chars', n: 0 });
+  assert.deepEqual(describeCodeProblem('k7mq2xpa91'), { kind: 'chars', bad: ['1'] }); // right length, '1' is not used
+  assert.deepEqual(describeCodeProblem('k7mq 2xpo 9d'), { kind: 'chars', bad: ['o'] });
+  assert.deepEqual(describeCodeProblem('OOk1-i0'), { kind: 'chars', bad: ['o', '1', 'i', '0'] }); // once each, in order of appearance
+  assert.deepEqual(describeCodeProblem('k7mq2o'), { kind: 'chars', bad: ['o'] }); // also too short, but the character comes first
   assert.deepEqual(describeCodeProblem('  - '), { kind: 'empty', n: CODE_LEN });
   assert.deepEqual(describeCodeProblem(undefined), { kind: 'empty', n: CODE_LEN });
   // Agrees with normalizeRoomCode: a problem exactly when normalization refuses.

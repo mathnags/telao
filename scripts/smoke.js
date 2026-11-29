@@ -69,12 +69,12 @@ async function startHost(host, { audio, quality, selector, scope = 'default', mi
   const enterOnOther = await js(host, "(() => { const c = document.querySelector('.source[aria-pressed=true]').cloneNode(true); c.setAttribute('aria-pressed', 'false'); document.getElementById('sources').append(c); const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); c.dispatchEvent(ev); c.remove(); return !ev.defaultPrevented && document.getElementById('share-confirm').getAttribute('aria-busy') !== 'true'; })()");
   if (!enterOnOther) throw new Error('Enter on an unselected card must not share the selected one');
   await js(host, "document.getElementById('share-confirm').click()");
-  return until(host, "!document.getElementById('live').hidden && document.getElementById('preview').srcObject && document.getElementById('room-code').textContent");
+  return until(host, "!document.getElementById('live').hidden && broadcaster && document.getElementById('room-code').textContent");
 }
 const hostAudio = (host) =>
   js(
     host,
-    "document.getElementById('preview').srcObject.getAudioTracks().length ? 'with audio' : (document.getElementById('live-error').textContent.includes('só com vídeo') ? 'video-only fallback (warning shown)' : 'NO AUDIO AND NO WARNING')",
+    "broadcaster.stream.getAudioTracks().length ? 'with audio' : (document.getElementById('live-error').textContent.includes('só com vídeo') ? 'video-only fallback (warning shown)' : 'NO AUDIO AND NO WARNING')",
   );
 // SMOKE_ALLOW_NO_AUDIO=1 accepts the video-only fallback on machines without an audio output.
 const requireAudio = (label, result) => {
@@ -124,7 +124,7 @@ app.whenReady().then(async () => {
     console.log('host audio:', mixed);
     const audio = await hostAudio(host);
     requireAudio('system audio', audio);
-    const captured = await js(host, "(s => `${s.width}x${s.height}@${Math.round(s.frameRate)}`)(document.getElementById('preview').srcObject.getVideoTracks()[0].getSettings())");
+    const captured = await js(host, "(s => `${s.width}x${s.height}@${Math.round(s.frameRate)}`)(broadcaster.stream.getVideoTracks()[0].getSettings())");
     const [cw, ch, cf] = captured.split(/[x@]/).map(Number);
     if (q1 === '720p30' && (cw > 1280 || ch > 720 || cf > 30)) throw new Error(`720p30 preset not applied, host captures ${captured}`);
     console.log('room code:', code, '| audio:', audio, `| ${q1} capture:`, captured);
@@ -172,12 +172,20 @@ app.whenReady().then(async () => {
       return codec + '|' + /stereo=1/.test(pc.remoteDescription.sdp); })()`);
     if (sdp !== 'H264|true') throw new Error('SDP not tuned (first video codec | answer stereo): ' + sdp);
     // Diagnostics panel shows what the encoder does (second sample has a bitrate).
-    await js(host, "document.getElementById('diag').open = true");
-    const diag = await until(host, "(t => /Vídeo:/.test(t) && /\\d+ kbps/.test(t) && t)(document.getElementById('diag-out').textContent)", 15000);
-    await js(host, "document.getElementById('diag').open = false");
+    await js(host, "document.getElementById('on-air').click()"); // opening the popover starts the stats
+    const diag = await until(host, "(t => /Vídeo:/.test(t) && /\\d+ kbps/.test(t) && t)(diagDetails)", 15000);
+    const plainLine = await js(host, "document.getElementById('diag-out').textContent");
+    if (/fps|kbps|limitado|H264/.test(plainLine) || !/^(Boa|Poucos quadros|Processador|Internet|Qualidade)/.test(plainLine)) throw new Error('diagnostics line is not plain: ' + plainLine);
+    if (/limitado por: nada|no\(a\)/.test(diag)) throw new Error('diagnostic details still have the old wording');
+    await js(host, "document.getElementById('on-air').click()");
     console.log('SDP: H.264 first, stereo audio | diagnostics:\n  ' + diag.replace(/\n/g, '\n  '));
     // Hiding the preview frees the host's GPU; friends keep receiving.
     const framesNow = "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames";
+    const startedHidden = await js(host, "document.getElementById('preview').hidden");
+    if (!startedHidden) throw new Error('a shared whole screen should start with the preview hidden (tunnel effect)');
+    if (!(await js(host, "!document.getElementById('self-hint').hidden"))) throw new Error('no hint about the hidden preview');
+    await js(host, "document.getElementById('preview-toggle').click()");
+    if (!(await js(host, "!document.getElementById('preview').hidden && document.getElementById('preview').srcObject === broadcaster.stream"))) throw new Error('preview not shown');
     await js(host, "document.getElementById('preview-toggle').click()");
     if (!(await js(host, "document.getElementById('preview').hidden && !document.getElementById('preview').srcObject && document.getElementById('preview-toggle').textContent.includes('Mostrar')"))) throw new Error('preview not hidden');
     const f0 = await js(viewer, framesNow);
@@ -189,9 +197,10 @@ app.whenReady().then(async () => {
 
     // Everyone sees who is in the room (collapsible panel, open by default) and who is sharing.
     const audience = await until(viewer, "!document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').textContent.includes('(2)') && [...document.querySelectorAll('#audience-panel li')].map(li => li.textContent).join(',')");
-    if (audience !== 'Host · anfitrião,Smoke Tester (você)') throw new Error('viewer room list shows ' + audience);
-    const chips = await js(viewer, "[...document.querySelectorAll('#sharer-list .chip')].map((c) => c.textContent + ':' + c.getAttribute('aria-pressed')).join(',')");
-    if (chips !== 'Host · Tela inteira:true') throw new Error('viewer sharer chips: ' + chips);
+    if (audience !== 'Host · anfitrião · transmitindo,Smoke Tester (você)') throw new Error('viewer room list shows ' + audience);
+    const chips = await js(viewer, "[...document.querySelectorAll('#sharer-list .chip')].map((c) => c.childNodes[0].textContent + '|' + c.querySelector('.chip-key')?.textContent + ':' + c.getAttribute('aria-pressed')).join(',')");
+    const hostLabel = await js(host, 'broadcaster.label');
+    if (chips !== `Host · ${hostLabel}|1:true`) throw new Error('viewer sharer chips: ' + chips);
     if (!(await js(viewer, "document.getElementById('watch-status').textContent === 'Assistindo Host'"))) throw new Error('viewer status is not "Assistindo Host"');
     await js(viewer, "document.getElementById('audience-toggle').click()");
     if (!(await js(viewer, "document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').getAttribute('aria-expanded') === 'false'"))) throw new Error('audience panel did not collapse');
@@ -221,12 +230,14 @@ app.whenReady().then(async () => {
     const hostAspect = await js(host, "(s => s.width / s.height)(broadcaster.stream.getVideoTracks()[0].getSettings())");
     const viewerAspect = await until(viewer, "(v => { const r = v.videoWidth / v.videoHeight; return Math.abs(r - " + hostAspect + ") < 0.05 * " + hostAspect + " && r.toFixed(3); })(document.getElementById('remote'))", 15000);
     if (!still.includes('1 pessoa') || (await js(viewer, 'room.watching.conn.connectionId')) !== viewerPeerId) throw new Error('viewer was dropped by the switch');
-    const label = await until(viewer, "(t => !t.includes('Tela inteira') && t)(document.querySelector('#sharer-list .chip')?.textContent ?? 'Tela inteira')", 10000);
+    const newLabel = await js(host, 'broadcaster.label');
+    if (newLabel === hostLabel) throw new Error('the window should be labelled differently from the screen');
+    const label = await until(viewer, `(t => t === 'Host · ' + ${JSON.stringify(newLabel)} && t)(document.querySelector('#sharer-list .chip')?.childNodes[0].textContent)`, 10000);
     console.log('viewer chip follows the new source:', label);
     console.log('switched live to:', info, '| viewer picture now', viewerAspect, 'aspect (host', hostAspect.toFixed(3) + '), same connection');
 
     // Stop sharing: the room stays open, the viewer is told nobody is sharing.
-    await js(host, "document.getElementById('stop').click()");
+    await clickTwice(host, '#stop'); // someone is watching, so it asks first ("Parar para 1 pessoa?")
     await until(viewer, "!document.getElementById('stage-empty').hidden && document.getElementById('stage-empty').textContent.includes('Ninguém está compartilhando') && document.getElementById('watch-status').textContent === 'Na sala' && !document.querySelector('#sharer-list .chip')", 15000);
     if (!(await js(host, "!document.getElementById('room').hidden && document.getElementById('live').hidden && !document.getElementById('share-start').hidden"))) throw new Error('host did not stay in the room after stopping');
     if (autoFs) await js(viewer, 'document.exitFullscreen()');
@@ -288,6 +299,18 @@ app.whenReady().then(async () => {
     const msg = await js(viewer, "document.getElementById('watch-status').textContent");
     if (!msg.includes('removido')) throw new Error('kick message overwritten: ' + msg);
     console.log('kick: viewer sees "' + msg + '", out of the room and the screen');
+
+    // ---- phase 3b: searching for a room that does not exist, then "Cancelar" ----
+    const lost = await newWindow(viewerLog);
+    await js(lost, "document.getElementById('nickname').value = 'Perdido'; document.getElementById('code').value = 'k7mq2xpa9d'; document.getElementById('start-fullscreen').checked = false; connectRoom = () => {}; document.getElementById('join-form').requestSubmit();", true); // the server answers "no such room" at once; a room that never answers is simulated
+    await until(lost, "!document.getElementById('stage-wait').hidden", 8000).catch(async (e) => { console.error(await js(lost, "JSON.stringify({ r: Boolean(room), slow: room?.slow, st: document.getElementById('watch-status').textContent, home: document.getElementById('home').hidden, ended: document.getElementById('room-ended-text').textContent })")); throw e; });
+    const waiting = await js(lost, "[document.getElementById('share-start').hidden, getComputedStyle(document.getElementById('audience-toggle')).display === 'none', getComputedStyle(document.getElementById('audience-panel')).display === 'none'].join(',')");
+    if (waiting !== 'true,true,true') throw new Error('while searching, the room shows its controls: ' + waiting);
+    await js(lost, "document.getElementById('join-cancel').click()");
+    const cancelled = await js(lost, "[room === null, !document.getElementById('home').hidden, !document.getElementById('join-submit').disabled, document.getElementById('join-submit').getAttribute('aria-busy') !== 'true', document.activeElement.id].join(',')");
+    if (cancelled !== 'true,true,true,true,code') throw new Error('cancel did not restore the home screen: ' + cancelled);
+    lost.destroy();
+    console.log('joining a missing room: controls hidden while searching, Cancelar back to the home screen');
 
     // ---- phase 4: a member whose app dies (no "Sair") leaves the lists (regression from 0.5) ----
     await js(viewer, "document.getElementById('leave').click()");

@@ -108,6 +108,16 @@ input:not([type]):hover, select:hover { border-color: var(--line-strong); }
 input:not([type]):focus-visible, select:focus-visible { outline: 0; border-color: var(--glow); box-shadow: 0 0 0 3px var(--glow-soft); }
 input.mono { font-size: 16px; letter-spacing: 0.04em; }
 input::placeholder { color: var(--muted); }
+input[type="checkbox"] {
+  appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 6px; cursor: pointer;
+  background: var(--panel-2) center / 14px no-repeat; box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: background-color var(--m-out) var(--ease), box-shadow var(--m-out) var(--ease);
+}
+input[type="checkbox"]:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 32%); }
+input[type="checkbox"]:checked {
+  background-color: var(--text); box-shadow: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1c1e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
 .check { display: flex; gap: 8px; align-items: center; cursor: pointer; color: var(--text); font-size: 15px; }
 
 /* ---------- home ---------- */
@@ -149,10 +159,9 @@ input::placeholder { color: var(--muted); }
 .field { display: grid; gap: 8px; margin-bottom: 8px; } /* the nickname serves both paths below: it gets room of its own */
 .action { display: grid; gap: 8px; }
 .action h2 { margin: 0 0 2px; font-size: 19px; }
-.hint { margin: 0; font-size: 13px; text-align: center; }
+.hint { margin: 0; font-size: 13px; }
 .code-meta { display: flex; justify-content: space-between; gap: 12px; }
-.code-meta .hint { text-align: left; }
-#code-count { flex: none; font-variant-numeric: tabular-nums; }
+#code-count { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 .wide-btn { width: 100%; }
 /* The quieter path: same size as Entrar, neutral fill, the accent only in its icon. */
 .secondary { background: var(--panel-2); color: var(--text); font-weight: 600; }
@@ -165,12 +174,14 @@ input:not([type])[aria-invalid="true"] { border-color: var(--error); }
 .or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
 .or::before, .or::after { content: ""; height: 1px; background: var(--line-strong); }
 
-/* Big screens: the stage and the actions column grow with the window, so 1920×1080 is not a small island in a void. */
+/* Big screens: one composition about 1300px wide, centred; the actions are a card beside the stage, not a full-height strip. */
 @media (min-width: 1600px) {
-  #home { grid-template-columns: minmax(0, 1fr) minmax(360px, 30vw); }
-  .stage-center { width: min(100%, 640px); }
-  .big-screen { width: min(100%, 520px, calc((100vh - 500px) * 16 / 9)); }
-  .action-stack { max-width: 420px; }
+  #home { grid-template-columns: minmax(0, 1fr) 440px; gap: 48px; max-width: 1320px; margin: 0 auto; padding: 0 40px; align-content: center; }
+  .stage-side { padding: 0; background: radial-gradient(55% 45% at 50% 40%, rgb(255 159 10 / 7%), transparent 70%); } /* fades out: no edge */
+  .stage-center { width: min(100%, 600px); }
+  .big-screen { width: min(100%, 480px, calc((100vh - 400px) * 16 / 9)); }
+  .action-side { align-self: center; border: 1px solid var(--line); border-radius: 24px; padding: 40px; box-shadow: 0 24px 48px -28px rgb(0 0 0 / 70%); }
+  .action-stack { max-width: none; }
 }
 
 /* Small window (down to the 720×520 minimum): two columns still, tighter, so the actions never leave the screen. */
@@ -195,7 +206,6 @@ input:not([type])[aria-invalid="true"] { border-color: var(--error); }
   .action, .field, #join-form { gap: 6px; }
   .field { margin-bottom: 0; }
   .action-side .big { padding-block: 0; }
-  .action h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* still the section names, for readers */
 }
 
 /* The home screen arrives once: the screen lights up, then the words and the actions fade up 12px. */
@@ -231,6 +241,8 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 .source:hover img { transform: scale(1.03); transition-duration: 600ms; }
 /* The picked card: an accent ring, so the choice reads before pressing "Compartilhar tela". */
 .source[aria-pressed="true"], .source[aria-pressed="true"]:hover { background: var(--panel-2); box-shadow: 0 0 0 2px var(--glow); }
+/* Picked but not shareable (whole screen + only a window's sound): the ring says so instead of "ready". */
+#picker.conflict .source[aria-pressed="true"], #picker.conflict .source[aria-pressed="true"]:hover { box-shadow: 0 0 0 2px var(--error); }
 /* The confirm bar spans the window bottom; its content lines up with the 1040px column. */
 #picker { padding-bottom: 120px; }
 .picker-actions {
@@ -267,14 +279,14 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 }
 .ticket { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; border-radius: 999px; background: var(--panel); }
 .code { font-size: 28px; letter-spacing: 0.06em; color: var(--glow); user-select: all; }
-.copied { color: var(--glow); }
+.copied { color: var(--text); }
 .audience { margin: 6px 0 4px; }
 #viewers { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 #viewer-list { list-style: none; display: flex; flex-wrap: wrap; align-items: center; padding: 0; margin: 0 0 4px; }
 #viewer-list li + li::before { content: "·"; margin: 0 8px; color: var(--muted); }
 #viewer-list li { display: inline-flex; align-items: center; }
 .audience-panel li, #viewer-list li { animation: arrive 420ms var(--ease-out); }
-.kick { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.kick { width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
 .kick .icon { width: 14px; height: 14px; }
 .kick:hover { background: rgb(255 69 58 / 25%); color: #fff; }
 /* Asking "Remover?": the × widens into a labelled pill. */
@@ -282,9 +294,9 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 li.stay { animation: none !important; }
 @keyframes arrive { from { opacity: 0.35; transform: translateY(3px); } }
 video { width: 100%; background: #000; border-radius: var(--radius); display: block; }
-.diag { margin-top: 8px; }
-.diag summary { cursor: pointer; }
-.diag pre { white-space: pre-wrap; margin: 8px 0 0; font: 400 12px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--muted); }
+.diag { margin-top: 8px; display: grid; gap: 4px; justify-items: start; }
+.diag p { margin: 0; }
+.diag button { min-height: 32px; padding: 4px 10px; font-size: 13px; color: var(--muted); }
 
 /* ---------- room ---------- */
 /* The room is the whole window: bar, chips, then the stage taking what is left. */
@@ -334,6 +346,7 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .audience-panel li span { overflow: hidden; text-overflow: ellipsis; }
 .audience-panel li::before { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%; background: var(--muted); }
 .audience-panel li.sharing::before { background: var(--live); }
+.audience-panel .kick { margin-right: -8px; }
 /* Fullscreen is the stage (video + audience panel), so friends keep seeing who is watching. */
 .stage:fullscreen { background: #000; }
 .stage:fullscreen #remote { border-radius: 0; }
@@ -344,10 +357,12 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 #live-pop { width: 340px; max-height: calc(100vh - 140px); overflow: auto; gap: 4px; }
 #live-pop .audience { margin: 0; }
 #live-pop .small { margin: 0; }
-.popover.up { top: auto; bottom: calc(100% + 12px); right: auto; left: 0; width: 320px; background: rgb(44 44 46 / 96%); }
+/* Taller than the window allows: it scrolls inside instead of covering the title. */
+.popover.up { top: auto; bottom: calc(100% + 12px); right: auto; left: 0; width: 320px; max-height: calc(100vh - 200px); overflow: auto; background: rgb(44 44 46 / 96%); }
 .popover:focus { outline: 0; }
 .popover label:not(.check):not(.select) { margin-bottom: -6px; }
 .popover button { justify-self: start; }
+.popover .keys { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 #volume { width: 100%; accent-color: #d1d1d6; }
 .popover select { width: 100%; }
 
@@ -356,6 +371,7 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .self:not(.pip) { inset: 0; }
 .self.pip { left: 12px; bottom: 12px; width: 240px; aspect-ratio: 16 / 9; box-shadow: 0 0 0 1px var(--line-strong), 0 12px 28px -8px rgb(0 0 0 / 70%); }
 .self video { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+.self-hint { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 0 24px; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
 .self-badge { position: absolute; left: 12px; top: 12px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .self.pip .self-badge { left: 8px; top: 8px; padding: 2px 8px; font-size: 12px; }
 #preview-toggle { position: absolute; right: 12px; bottom: 12px; min-height: 32px; padding: 4px 12px; font-size: 13px; }
@@ -368,6 +384,14 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .self.pip.off #preview-toggle { position: static; padding: 4px 12px; }
 .self.pip.off #preview-toggle .label { position: static; width: auto; height: auto; clip: auto; }
 .self.pip.off .self-badge { display: none; }
+/* Preview hidden while we are the whole stage: a state, not a black video. */
+.self-state { display: none; }
+.self.off:not(.pip) { background: none; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
+.self.off:not(.pip) .self-badge { display: none; }
+.self.off:not(.pip) .self-state { display: block; margin: 0; max-width: 44ch; color: var(--text); font-size: 17px; }
+.self.off:not(.pip) .self-hint { position: static; padding: 0; max-width: 44ch; }
+.self.off:not(.pip) #preview-toggle { position: static; }
+.self.pip .self-hint { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -382,6 +406,9 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .update-banner > .icon { color: var(--glow); }
 .update-banner span { flex: 1; }
 
+/* Several people in the room: the ticket shrinks to a quiet "Convidar" (the code stays in #room-code, hidden, and in the title). */
+#room.crowded .ticket { padding: 0; background: none; }
+#room.crowded .ticket > .muted, #room.crowded #room-code { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Room: the code sits in the bar; sharers are chips above the stage; our own share panel below. */
 #room .ticket { padding: 4px 6px 4px 14px; gap: 8px; }
 #room .code { font-size: 17px; color: var(--text); }
@@ -390,7 +417,9 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .my-live { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 /* Secondary actions while live: no colour but the red stop square. */
 #switch-source .icon { color: inherit; }
-#stop .icon { color: var(--live); }
+#stop .icon { color: inherit; }
+#stop { margin-left: 16px; } /* away from "Trocar", so a stray click does not end the share */
+.chip-key { margin-left: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chip { padding: 7px 16px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Your own screen: a plain label (not a toggle), so it never gets the ring or the pressed look. */
 .chip.me { display: inline-block; padding: 7px 8px; color: var(--muted); font-weight: 500; cursor: default; }
@@ -413,9 +442,10 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .live-notice .error { margin: 0; min-height: 0; font-size: 14px; }
 .ended-box { z-index: 3; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; pointer-events: auto; background: var(--bg); border-radius: var(--radius); }
 .ended-box p { margin: 0; font-size: 17px; color: var(--text); max-width: 44ch; }
+#room.connecting #audience-toggle, #room.connecting #audience-panel { display: none; }
 #room.ended .ticket, #room.ended #share-start, #room.ended #audience-toggle, #room.ended #leave, #room.ended .bar .menu-anchor, #room.ended #fullscreen { display: none; }
 
 /* Narrow window: the copy and fullscreen buttons keep only their icon (names stay for screen readers). */
 @media (max-width: 900px) {
-  #copy .label, #fullscreen .label, #switch-source .label, #stop .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #copy .label, #fullscreen .label, #switch-source .label, #stop:not(.confirming) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

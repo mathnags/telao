@@ -12,20 +12,24 @@
   // Accepts what friends actually paste: spaces, caps, dashes or the full peer id.
   function normalizeRoomCode(input) {
     let code = String(input || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (code.length === CODE_LEN + 5 && code.startsWith('telao')) code = code.slice(5);
+    if (code.length >= 5 + 9 && code.startsWith('telao')) code = code.slice(5);
     if (code.length !== CODE_LEN || [...code].some((c) => !ALPHABET.includes(c))) return null;
     return code;
   }
 
   // Why a pasted code is rejected, using the same normalization as normalizeRoomCode:
-  // null when it is fine, else { kind: 'empty' | 'short' | 'long' | 'chars', n: how many characters are missing/extra }.
+  // null when it is fine, else { kind: 'empty' | 'short' | 'long', n: how many characters are missing/extra }
+  // or { kind: 'chars', bad: characters the alphabet lacks, once each, in order of appearance }.
+  // Bad characters win over length: fixing the length would not help.
   function describeCodeProblem(input) {
     let code = String(input || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (code.length === CODE_LEN + 5 && code.startsWith('telao')) code = code.slice(5);
+    if (code.length >= 5 + 9 && code.startsWith('telao')) code = code.slice(5);
     if (!code) return { kind: 'empty', n: CODE_LEN };
+    const bad = [...new Set([...code].filter((c) => !ALPHABET.includes(c)))];
+    if (bad.length) return { kind: 'chars', bad };
     if (code.length < CODE_LEN) return { kind: 'short', n: CODE_LEN - code.length };
     if (code.length > CODE_LEN) return { kind: 'long', n: code.length - CODE_LEN };
-    return [...code].some((c) => !ALPHABET.includes(c)) ? { kind: 'chars', n: 0 } : null;
+    return null;
   }
 
   const peerIdFor = (code) => PREFIX + code;

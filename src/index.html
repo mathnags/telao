@@ -66,11 +66,11 @@
           </div>
           <!-- Most people open the app with a code from a friend: joining leads; creating is the quieter path. -->
           <div class="action">
-            <h2 id="watch-title">Entrar numa sala</h2>
+            <h2 id="watch-title" class="sr-only">Entrar numa sala</h2>
             <form id="join-form">
               <label for="code">Código que te mandaram</label>
               <input id="code" class="mono" autocomplete="off" spellcheck="false" maxlength="40" placeholder="ex.: k7mq-2xpa-9d" aria-describedby="code-help code-error" />
-              <p id="code-error" class="field-error"></p>
+              <p id="code-error" class="field-error" aria-live="polite"></p>
               <div class="code-meta"><p id="code-help" class="muted hint">Peça para quem criou a sala copiar o código.</p><span id="code-count" class="muted hint" aria-hidden="true" hidden></span></div>
               <label class="check"><input type="checkbox" id="start-fullscreen" /> Assistir em tela cheia</label>
               <button id="join-submit" class="primary big wide-btn" type="submit"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye" /></svg><span class="label">Entrar</span></button>
@@ -78,7 +78,7 @@
           </div>
           <div class="or" aria-hidden="true"><span>ou</span></div>
           <div class="action">
-            <h2 id="create-title">Criar uma sala</h2>
+            <h2 id="create-title" class="sr-only">Criar uma sala</h2>
             <button id="create-room" class="secondary big wide-btn"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-cast" /></svg><span class="label">Criar sala</span></button>
             <p class="muted hint">Você cria a sala e recebe o código para mandar.</p>
           </div>
@@ -156,6 +156,7 @@
             <input id="volume" type="range" min="0" max="100" step="1" value="100" />
             <label for="sink">Saída de som</label>
             <select id="sink"><option value="">Saída padrão</option></select>
+            <p class="muted small keys">Atalhos: F tela cheia · M mudo · 1–9 trocar de tela</p>
           </div>
         </div>
         <button id="fullscreen" class="ghost" aria-keyshortcuts="F" title="Tela cheia: tecla F ou clique duplo no vídeo. Para sair, Esc."><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-maximize" /></svg><span class="label">Tela cheia (F)</span></button>
@@ -166,20 +167,20 @@
         <div id="my-live" class="my-live" hidden>
           <!-- #live: wraps the on-air button and its popover; hidden whenever we are not broadcasting. -->
           <div id="live" class="menu-anchor">
-            <button id="on-air" class="on-air" aria-expanded="false" aria-controls="live-pop"><span class="dot" aria-hidden="true"></span><span id="on-air-text">Você está no ar · 0 assistindo</span></button>
+            <button id="on-air" class="on-air" aria-expanded="false" aria-controls="live-pop"><span class="dot" aria-hidden="true"></span><span id="on-air-text">Você está no ar · esperando a galera…</span></button>
             <div id="live-pop" class="popover glass" role="group" aria-label="Sua transmissão" tabindex="-1" hidden>
               <p id="live-info" class="muted small"></p>
               <section class="audience" aria-live="polite">
-                <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo a sua tela ainda.</span></p>
+                <p id="viewers" class="muted"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-users" /></svg><span>Ninguém assistindo à sua tela ainda.</span></p>
                 <ul id="viewer-list"></ul>
               </section>
-              <details id="diag" class="diag">
-                <summary class="muted small">Diagnóstico</summary>
-                <pre id="diag-out" class="small" aria-live="off">Os números aparecem quando alguém estiver assistindo.</pre>
-              </details>
+              <div id="diag" class="diag">
+                <p id="diag-out" class="muted small">Como está a transmissão aparece quando alguém estiver assistindo.</p>
+                <button id="diag-copy" class="ghost" type="button" disabled><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-copy" /></svg><span class="label" aria-live="polite">Copiar detalhes</span></button>
+              </div>
             </div>
           </div>
-          <button id="switch-source" class="secondary" title="Trocar o que mostrar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg><span class="label">Trocar o que mostrar</span></button>
+          <button id="switch-source" class="ghost" title="Trocar o que mostrar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-switch" /></svg><span class="label">Trocar o que mostrar</span></button>
           <button id="stop" class="secondary" title="Parar de compartilhar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-stop" /></svg><span class="label">Parar de compartilhar</span></button>
         </div>
       </nav>
@@ -187,6 +188,11 @@
         <video id="remote" autoplay playsinline title="Clique duplo para tela cheia"></video>
         <div id="stage-empty" class="stage-empty">
           <p id="stage-empty-text">Ninguém está compartilhando. Clique em "Compartilhar minha tela".</p>
+          <!-- Still looking for the room after a few seconds: say so, and a way out. -->
+          <div id="stage-wait" class="invite" hidden>
+            <p id="stage-wait-text"></p>
+            <button id="join-cancel" class="secondary">Cancelar</button>
+          </div>
           <!-- Alone in the room: the code to send, and the way to start. -->
           <div id="stage-invite" class="invite" hidden>
             <p>Mande o código <strong id="invite-code" class="mono"></strong> para a galera entrar</p>
@@ -200,11 +206,13 @@
         <div id="self" class="self" hidden>
           <video id="preview" muted autoplay playsinline></video>
           <span class="self-badge glass">Sua tela · ao vivo</span>
+          <p id="self-state" class="self-state"></p>
+          <p id="self-hint" class="self-hint" hidden>Sua imagem fica oculta para não aparecer dentro da captura.</p>
           <button id="preview-toggle" class="glass" aria-pressed="false" title="Sem mostrar sua imagem o PC trabalha menos; os amigos continuam vendo"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-x" /></svg><span class="label">Ocultar sua imagem</span></button>
         </div>
         <div id="room-ended" class="stage-empty ended-box" hidden>
           <p id="room-ended-text"></p>
-          <button id="room-ended-back" class="primary big">Voltar ao início</button>
+          <div class="invite-actions"><button id="room-ended-retry" class="secondary big" hidden>Entrar de novo</button><button id="room-ended-back" class="primary big">Voltar ao início</button></div>
         </div>
         <ul id="audience-panel" class="audience-panel" aria-label="Quem está na sala"></ul>
         <div id="live-notice" class="live-notice glass" hidden>
