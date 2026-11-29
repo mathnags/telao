@@ -42,6 +42,6 @@
 - O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
-- Decidir se o × do anfitrião deve banir (hoje, quem é expulso pode voltar com o código, como na 0.5).
+- Decidido pelo fundador (2026-11-29): o × do anfitrião só remove a pessoa da sala, sem banir. Quem é removido pode voltar com o código.
 - Opcional: autorizar publicar um visualizador por link (T4), só se quiser que os amigos assistam sem instalar.
 - Cada versão nova (commit + tag + push) continua exigindo autorização do fundador.
