@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createRoomCode, normalizeRoomCode, describeCodeProblem, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX, tuneSdp, AUDIO_BPS } = require('../src/shared');
+const { createRoomCode, normalizeRoomCode, extractRoomCode, describeCodeProblem, peerIdFor, sanitizeName, QUALITY, DEFAULT_QUALITY, qualityFor, parseViewersMessage, isKickedMessage, MAX_LISTED, Broadcaster, errorMessage, CODE_LEN, NAME_MAX, tuneSdp, AUDIO_BPS } = require('../src/shared');
 const { windowHandleFrom } = require('../src/winaudio');
 const { buildIceServers } = require('../src/ice');
 
@@ -457,4 +457,43 @@ test('describeCodeProblem says what is wrong with a pasted code', () => {
   assert.deepEqual(describeCodeProblem(undefined), { kind: 'empty', n: CODE_LEN });
   // Agrees with normalizeRoomCode: a problem exactly when normalization refuses.
   for (const x of ['k7mq2xpa9d', 'k7mq2xpa9', 'k7mq2xpa9o', 'telaok7mq2xpa9d', '']) assert.equal(describeCodeProblem(x) === null, normalizeRoomCode(x) !== null);
+});
+
+test('extractRoomCode finds a code inside pasted text', () => {
+  assert.equal(extractRoomCode('Entra aí: k7mq-2xpa-9d'), 'k7mq2xpa9d');
+  assert.equal(extractRoomCode('Telão-k7mq2xpa9d'), 'k7mq2xpa9d'); // with the tilde
+  assert.equal(normalizeRoomCode('telao-K7MQ 2XPA 9D'), 'k7mq2xpa9d'); // spaces: the whole-text path
+  assert.equal(extractRoomCode('Vem para sala de novo: k7mq-2xpa-9d'), 'k7mq2xpa9d'); // not "parasalade"
+  assert.equal(extractRoomCode('casa bela tu'), null);
+  assert.equal(extractRoomCode('https://x.com/abcdefghjk'), null);
+  assert.equal(extractRoomCode('hash 3f9a8b7c6d'), null);
+  assert.equal(extractRoomCode('aguardavam'), 'aguardavam'); // the whole text is the candidate
+  assert.equal(extractRoomCode('eu aguardavam ok'), null);
+  assert.equal(normalizeRoomCode('k7mq.2xpa.9d'), 'k7mq2xpa9d');
+  assert.equal(extractRoomCode(peerIdFor('k7mq2xpa9d')), 'k7mq2xpa9d');
+  assert.equal(extractRoomCode('vem pra sala k7mq2xpa9d, valeu!'), 'k7mq2xpa9d');
+  assert.equal(extractRoomCode('k7mq-2xpa-9dx'), null); // glued to another letter: not a code
+  assert.equal(extractRoomCode('k7mq-2xpo-9d'), null); // 'o' is not in the alphabet
+  assert.equal(extractRoomCode('Entra aí na sala'), null);
+  assert.equal(extractRoomCode(''), null);
+  assert.equal(extractRoomCode(undefined), null);
+});
+
+test('extractRoomCode never breaks a valid code, however it is written', () => {
+  for (let i = 0; i < 300; i++) {
+    const code = createRoomCode();
+    const g = [code.slice(0, 4), code.slice(4, 8), code.slice(8)];
+    for (const text of [code, g.join('-'), code.toUpperCase(), `telao${code}`, `Telão-${g.join('-')}`, `Oi! Entra aí: ${g.join('-')}.`]) {
+      assert.equal(extractRoomCode(text), code, text);
+      assert.equal(normalizeRoomCode(text), code, text);
+      assert.equal(describeCodeProblem(text), null, text);
+    }
+    assert.equal(normalizeRoomCode(g.join(' ')), code);
+  }
+});
+
+test('normalizeRoomCode and describeCodeProblem use the extraction, and keep the old behaviour otherwise', () => {
+  assert.equal(normalizeRoomCode('Entra aí: k7mq-2xpa-9d'), 'k7mq2xpa9d');
+  assert.equal(describeCodeProblem('Entra aí: k7mq-2xpa-9d'), null);
+  assert.equal(normalizeRoomCode('k7mq2xpa9o'), null);
 });

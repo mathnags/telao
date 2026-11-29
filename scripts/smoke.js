@@ -183,7 +183,8 @@ app.whenReady().then(async () => {
     const framesNow = "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames";
     const startedHidden = await js(host, "document.getElementById('preview').hidden");
     if (!startedHidden) throw new Error('a shared whole screen should start with the preview hidden (tunnel effect)');
-    if (!(await js(host, "!document.getElementById('self-hint').hidden"))) throw new Error('no hint about the hidden preview');
+    // One line on the stage says the preview is hidden (it replaced the separate #self-hint).
+    if (!(await js(host, "document.getElementById('self-state').offsetParent !== null && document.getElementById('self-state').textContent.includes('oculta')"))) throw new Error('no line about the hidden preview');
     await js(host, "document.getElementById('preview-toggle').click()");
     if (!(await js(host, "!document.getElementById('preview').hidden && document.getElementById('preview').srcObject === broadcaster.stream"))) throw new Error('preview not shown');
     await js(host, "document.getElementById('preview-toggle').click()");
@@ -332,6 +333,16 @@ app.whenReady().then(async () => {
     // Host was sharing that window: closing it ends Host's share, but Host stays in the room.
     await until(host, "!broadcaster && document.getElementById('live').hidden && document.getElementById('watch-status').textContent === 'Na sala'", 10000);
     console.log('shared window closed: Host stopped sharing and stayed in the room');
+    await startHost(host, { audio: 'none', quality: '480p30', selector: '.source[data-screen]' });
+
+    // ---- keyboard: S opens the picker while sharing; Shift+S with nobody watching stops at once (no confirmation) ----
+    const key = (win, k, shiftKey = false) => js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, shiftKey: ${shiftKey}, bubbles: true }))`);
+    await key(host, 's');
+    await until(host, "!document.getElementById('picker').hidden", 5000);
+    await js(host, "document.getElementById('picker-back').click()");
+    await key(host, 'S', true);
+    await until(host, '!broadcaster', 5000);
+    console.log('keyboard: S opened the picker, Shift+S stopped at once with nobody watching');
     await startHost(host, { audio: 'none', quality: '480p30', selector: '.source[data-screen]' });
 
     // ---- phase 5: two people share, a viewer switches screens, the room host leaves ----

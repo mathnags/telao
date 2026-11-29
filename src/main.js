@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { app, BrowserWindow, desktopCapturer, ipcMain, session, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, session, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { buildIceServers } = require('./ice');
 const { pidForWindow } = require('./winaudio');
@@ -40,6 +40,9 @@ ipcMain.handle('choose-source', async (_e, id, audioMode) => {
   if (audioMode === 'window') audio = `applicationLoopback:${await pidForWindow(id)}`;
   chosen = { id, audio };
 });
+
+// "Colar" on the home screen: the sandboxed preload cannot reach the clipboard itself. Text only, capped.
+ipcMain.handle('read-clipboard', async (e) => (e.senderFrame?.url.startsWith('file://') ? String(await clipboard.readText()).slice(0, 2000) : ''));
 
 ipcMain.handle('ice-servers', () => buildIceServers());
 

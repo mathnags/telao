@@ -9,8 +9,26 @@
     return Array.from(randomBytes(CODE_LEN), (b) => ALPHABET[b & 31]).join('');
   }
 
-  // Accepts what friends actually paste: spaces, caps, dashes or the full peer id.
+  // Finds a code inside a bigger text ("Entra aí: k7mq-2xpa-9d", "Telão-k7mq2xpa9d", a copied peer id):
+  // alphabet characters only, standing alone, dashes (never spaces) between the groups, optionally behind "telao"/"telão".
+  // Several candidates: after "telao", then xxxx-xxxx-xx, then one with a digit that is not a plain hex hash.
+  // A bare 10 letters in a sentence ("aguardavam", a URL tail) only counts when it is the whole text.
+  // Returns the 10 characters, or null. Codes typed with spaces are normalizeRoomCode's job.
+  const CODE_IN_TEXT = new RegExp(`(?<![\\p{L}\\p{N}])(tel[aã]o[-\\s]*)?([${ALPHABET}]{4})(-?)([${ALPHABET}]{4})(-?)([${ALPHABET}]{2})(?![\\p{L}\\p{N}])`, 'gu');
+  function extractRoomCode(text) {
+    const whole = String(text || '').trim().toLowerCase();
+    const found = [...whole.matchAll(CODE_IN_TEXT)].map((m) => {
+      const code = m[2] + m[4] + m[6];
+      return { code, whole: m[0] === whole, prefixed: Boolean(m[1]), dashed: Boolean(m[3] && m[5]), digit: /\d/.test(code) && !/^[\da-f]+$/.test(code) };
+    });
+    const pick = found.find((c) => c.prefixed) ?? found.find((c) => c.dashed) ?? found.find((c) => c.digit) ?? found.find((c) => c.whole);
+    return pick ? pick.code : null;
+  }
+
+  // Accepts what friends actually paste: spaces, caps, dashes, the full peer id, or a message around the code.
   function normalizeRoomCode(input) {
+    const found = extractRoomCode(input);
+    if (found) return found;
     let code = String(input || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (code.length >= 5 + 9 && code.startsWith('telao')) code = code.slice(5);
     if (code.length !== CODE_LEN || [...code].some((c) => !ALPHABET.includes(c))) return null;
@@ -22,6 +40,7 @@
   // or { kind: 'chars', bad: characters the alphabet lacks, once each, in order of appearance }.
   // Bad characters win over length: fixing the length would not help.
   function describeCodeProblem(input) {
+    if (extractRoomCode(input)) return null;
     let code = String(input || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (code.length >= 5 + 9 && code.startsWith('telao')) code = code.slice(5);
     if (!code) return { kind: 'empty', n: CODE_LEN };
@@ -376,6 +395,7 @@
   const api = {
     createRoomCode,
     normalizeRoomCode,
+    extractRoomCode,
     describeCodeProblem,
     peerIdFor,
     sanitizeName,
