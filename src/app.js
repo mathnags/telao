@@ -700,7 +700,7 @@ async function updateDiag() {
       const quality = idle ? 'Poucos quadros (normal se a tela estiver parada)' : (SIMPLE_LIMIT[reason] ?? 'Qualidade reduzida');
       // Only when a lighter preset exists (720p30 and 480p30 are already the light ones).
       const heavy = currentQuality.height > 720 || currentQuality.fps > 30;
-      const hint = reason === 'cpu' && !s.powerEfficientEncoder && heavy ? ' · tente 720p ou 30 fps' : '';
+      const hint = reason === 'cpu' && heavy ? ' · tente 720p ou 30 fps' : '';
       plain = `${quality} · ${s.frameHeight ?? '?'}p · ${s.powerEfficientEncoder ? 'placa de vídeo' : 'processador'}${hint}`;
       const limit = reason && reason !== 'none' ? ` · limitado por: ${LIMITED_BY[reason] ?? reason}` : '';
       lines.push(`Vídeo: ${name} · codificado ${s.powerEfficientEncoder ? 'na placa de vídeo' : 'no processador'} (${s.encoderImplementation ?? '?'})`);
