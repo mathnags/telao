@@ -1452,14 +1452,15 @@ for (const type of ['open', 'close']) $('options-pop').addEventListener(type, ()
 new ResizeObserver(() => $('picker').style.setProperty('--footer-h', `${$('picker-actions').offsetHeight}px`)).observe($('picker-actions'));
 
 // Like a video player: while we watch a friend's screen, the bars fade after 2.5 s without
-// the mouse moving. They stay while the mouse or keyboard focus is on them or a popover is open.
+// the mouse moving. They stay while the mouse or keyboard focus is on them, the mouse is on any
+// button (its tooltip would outlive the bars) or a popover is open.
 const autoHide = { allowed: false, timer: 0 };
 function wake() {
   $('room').classList.remove('idle');
   clearTimeout(autoHide.timer);
   if (!autoHide.allowed) return;
   autoHide.timer = setTimeout(() => {
-    const busy = document.querySelector('.popover:not([hidden])') || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible)');
+    const busy = document.querySelector('.popover:not([hidden])') || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible), #room :is(button, a):hover');
     if (busy) wake();
     else $('room').classList.add('idle');
   }, 2500);
