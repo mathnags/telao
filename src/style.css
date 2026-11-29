@@ -7,6 +7,7 @@
   --line: rgb(255 255 255 / 8%);
   --line-strong: rgb(255 255 255 / 16%);
   --text: #f5f5f7;
+  --text-2: #c7c7cc; /* body copy one step under the headline */
   --muted: #98989d;
   --glow: #ff9f0a; /* the telão's warm screen light: the only accent */
   --glow-ink: #1d1200;
@@ -55,8 +56,8 @@ h2 { font-size: 20px; margin: 0 0 10px; display: flex; align-items: center; gap:
 .muted { color: var(--muted); }
 .small { font-size: 13px; max-width: 72ch; }
 .error { color: var(--error); min-height: 1.5em; }
-.mono, .code { font-family: "Cascadia Mono", Consolas, monospace; }
-.sr-only { margin: 0; position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: "Cascadia Mono", Consolas, monospace; }
+.sr-only, #audience-toggle.solo .label { margin: 0; position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .spacer { flex: 1; }
 
 /* ---------- controls ---------- */
@@ -158,7 +159,7 @@ input[type="checkbox"]:checked {
 .big-screen__stand { width: 7%; aspect-ratio: 1; background: #3a3a3c; margin-top: 9px; }
 .big-screen__base { width: 32%; height: 8px; border-radius: 999px; background: #48484a; }
 .stage-copy h1 { font-size: clamp(48px, 5vw, 64px); line-height: 1; margin: 0 0 10px; }
-.lede { font-size: 17px; line-height: 1.5; color: #c7c7cc; margin: 0 0 20px; max-width: 46ch; text-wrap: pretty; }
+.lede { font-size: 17px; line-height: 1.5; color: var(--text-2); margin: 0 0 20px; max-width: 46ch; text-wrap: pretty; }
 .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 0; margin: 0; color: var(--muted); font-size: 14px; }
 .facts li { display: inline-flex; align-items: center; gap: 8px; }
 .facts .icon { width: 16px; height: 16px; }
@@ -170,8 +171,10 @@ input[type="checkbox"]:checked {
 .action { display: grid; gap: 8px; }
 .action h2 { margin: 0 0 2px; font-size: 19px; }
 .hint { margin: 0; font-size: 13px; }
-.code-meta { display: flex; align-items: center; min-height: 20px; }
+.code-meta { display: flex; align-items: center; }
 .code-meta p { margin: 0; }
+.code-meta .ok { display: inline-flex; align-items: center; gap: 6px; }
+.code-meta .ok .icon { width: 14px; height: 14px; }
 /* The code field carries its own tools at the right: the counter ("faltam 3") and "Colar". */
 .code-field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .code-field input { width: 100%; min-width: 0; padding-right: 148px; }
@@ -181,11 +184,9 @@ input[type="checkbox"]:checked {
 .paste:hover { color: var(--text); }
 .paste .icon { width: 15px; height: 15px; }
 /* A link-button: the last room, quiet until hovered. */
-button.link { min-height: 20px; padding: 0 4px; margin-left: -4px; background: none; font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
+button.link { display: inline-block; min-height: 20px; padding: 0 4px; margin-left: -4px; text-align: left; background: none; font-size: 13px; font-weight: 400; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
 button.link:hover { background: none; color: var(--text); }
 button.link .mono { color: var(--text); }
-.small-check { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.small-check input[type="checkbox"] { width: 16px; height: 16px; border-radius: 5px; background-size: 11px; }
 /* The character that is not in the alphabet, shown as a character and not as a word. */
 .bad-char { font: 600 0.95em "Cascadia Mono", Consolas, monospace; color: var(--text); background: rgb(255 105 97 / 16%); padding: 1px 5px; border-radius: 5px; }
 .wide-btn { width: 100%; }
@@ -231,7 +232,6 @@ input:not([type])[aria-invalid="true"], input:not([type]).warn { border-color: v
   .action-side { padding: 16px 24px; }
   .action-stack { gap: 10px; }
   form .primary { margin-top: 4px; }
-  .code-meta { min-height: 20px; }
   .action, .field, #join-form { gap: 6px; }
   .field { margin-bottom: 0; }
   .action-side .big { padding-block: 0; }
@@ -275,7 +275,9 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 /* Picked but not shareable (whole screen + only a window's sound): the ring says so instead of "ready". */
 #picker.conflict .source[aria-pressed="true"], #picker.conflict .source[aria-pressed="true"]:hover { box-shadow: 0 0 0 2px var(--error); }
 /* The confirm bar spans the window bottom; its content lines up with the 1040px column. */
-#picker { padding-bottom: 120px; }
+/* The cards stop above the footer: the grid's bottom padding is the footer's height (set from app.js). */
+#picker { padding-bottom: 0; }
+#sources { padding-bottom: var(--footer-h, 90px); }
 .picker-actions {
   --pad-x: max(32px, calc((100% - 1040px) / 2 + 32px));
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 16px;
@@ -294,7 +296,6 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
   #picked-name { order: -1; flex: 1 0 100%; }
   .picker-actions .menu-anchor { margin-right: auto; }
   #picker > .bar { margin-inline: -20px; padding-inline: 20px; }
-  #picker { padding-bottom: 150px; }
 }
 #options-toggle, #share-confirm, #use-system-sound { white-space: nowrap; flex: none; }
 #options-toggle { color: var(--muted); }
@@ -309,10 +310,8 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 /* The one pulse in the app: the broadcast really is live while this shows. */
 @keyframes on-air {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  50% { opacity: 0.55; }
 }
-.ticket { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; border-radius: 999px; background: var(--panel); }
-.code { font-size: 28px; letter-spacing: 0.06em; color: var(--glow); user-select: all; }
 .copied { color: var(--text); }
 .audience { margin: 6px 0 4px; }
 #viewers { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
@@ -320,7 +319,7 @@ legend { color: var(--muted); padding: 0; float: left; width: 100%; margin-botto
 #viewer-list li + li::before { content: "·"; margin: 0 8px; color: var(--muted); }
 #viewer-list li { display: inline-flex; align-items: center; }
 .audience-panel li, #viewer-list li { animation: arrive 420ms var(--ease-out); }
-.kick { width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.kick { width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; border-radius: 999px; background: transparent; color: var(--text); }
 .kick .icon { width: 14px; height: 14px; }
 .kick:hover { background: var(--panel-3); color: var(--text); }
 /* Asking "Remover?": the × widens into a labelled pill. */
@@ -333,12 +332,14 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .diag p { margin: 0; }
 .diag button { min-height: 32px; padding: 4px 8px 4px 0; font-size: 13px; color: var(--muted); }
 .diag button:hover { background: none; color: var(--text); }
+.diag button:disabled { opacity: 0.4; cursor: default; transform: none; }
+.diag button:disabled:hover { color: var(--muted); }
 
 /* ---------- room ---------- */
 /* The room is the whole window: bar, chips, then the stage taking what is left. */
 .view.wide { max-width: none; padding: 12px 16px; }
 #room { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100vh; }
-#room > .bar { margin-bottom: 10px; gap: 6px; }
+#room > .bar { margin-bottom: 10px; gap: 6px; flex-wrap: nowrap; min-height: var(--control-h); } /* one height in every state */
 /* Like a video player: the bars fade (no layout change) while a friend's screen plays and the mouse rests. */
 #room > .bar, #room > .sharers { transition: opacity 250ms var(--ease); }
 #room.idle > .bar, #room.idle > .sharers { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 250ms var(--ease), visibility 0s linear 250ms; }
@@ -381,12 +382,13 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
   border: 1px solid var(--line); border-radius: 12px;
 }
 .audience-panel:empty { display: none; }
-.audience-panel li { display: flex; align-items: center; gap: 6px; padding: 2px 0; white-space: nowrap; max-width: 220px; }
+.audience-panel li { display: flex; align-items: center; gap: 8px; padding: 2px 0; white-space: nowrap; max-width: 280px; }
 .audience-panel li span { overflow: hidden; text-overflow: ellipsis; }
 .audience-panel li::before { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%; background: var(--muted); }
 .audience-panel li.sharing::before { background: var(--live); }
 .audience-panel .kick { margin-right: -8px; }
-/* Fullscreen is the stage (video + audience panel), so friends keep seeing who is watching. */
+.live-tag { color: var(--muted); }
+/* Fullscreen is the stage (video + audience panel); in theater mode the panel stays folded and the bars stay outside. */
 .stage:fullscreen { background: #000; }
 .stage:fullscreen #remote { border-radius: 0; }
 
@@ -397,16 +399,20 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 #live-pop { width: 340px; max-height: calc(100vh - 140px); overflow: auto; gap: 6px; }
 #live-pop .audience { margin: 0; }
 /* Who watches first, how it goes next, the set-up last: two secondary lines, one size (13px). */
-#live-pop .small { margin: 0; max-width: none; }
+#live-pop .small { margin: 0; max-width: none; text-wrap: pretty; }
+#keys-open { min-height: 32px; padding: 4px 8px 4px 0; font-size: 13px; color: var(--muted); }
+#keys-open:hover { background: none; color: var(--text); }
 #viewers { color: var(--text); }
 /* Taller than the window allows: it scrolls inside instead of covering the title. */
 /* Rises from the top edge of the whole footer, so it never covers what is picked (#picked-name). */
 .picker-actions .menu-anchor { position: static; }
-.popover.up { top: auto; bottom: calc(100% + 8px); right: auto; left: var(--pad-x); width: 320px; max-height: calc(100vh - 150px); overflow: auto; background: var(--panel-2); backdrop-filter: none; }
-/* Short window: sound on top, microphone and quality side by side, smaller labels. */
+.popover.up { top: auto; bottom: calc(100% + 8px); right: auto; left: var(--pad-x); width: 320px; max-height: calc(100vh - var(--footer-h, 90px) - 80px); overflow: auto; background: var(--panel-2); backdrop-filter: none; }
+/* Short window: one column, at most 280px, on the left above its button; the cards slide right to stay uncovered. */
 @media (max-height: 560px) {
-  .popover.up { width: 520px; max-width: calc(100vw - 2 * var(--pad-x)); grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; }
-  .popover.up fieldset { grid-column: 1 / -1; gap: 4px; }
+  .popover.up { width: 280px; gap: 8px; padding: 12px; }
+  .popover.up select { min-height: 32px; }
+  #picker.options-open #sources { margin-left: 296px; }
+  .popover.up fieldset { gap: 4px; }
   .popover.up .check { font-size: 14px; }
   .popover.up .select { gap: 3px; font-size: 12px; }
   .popover.up legend { margin-bottom: 2px; font-size: 12px; }
@@ -415,7 +421,6 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .popover:focus { outline: 0; }
 .popover label:not(.check):not(.select) { margin-bottom: -6px; }
 .popover button { justify-self: start; }
-.popover .keys { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 #volume { width: 100%; accent-color: #d1d1d6; }
 .popover select { width: 100%; }
 
@@ -438,7 +443,7 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .self.pip.off .self-badge { display: none; }
 /* Preview hidden while we are the whole stage: a state, not a black video. */
 .self-state { display: none; }
-.self.off:not(.pip) { background: none; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
+.self.off:not(.pip) { background: none; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding-bottom: 96px; } /* the bottom lane is the queue's */
 .self.off:not(.pip) .self-badge { display: none; }
 .self.off:not(.pip) .self-state { display: block; margin: 0; max-width: 44ch; color: var(--muted); font-size: 15px; }
 .self.off:not(.pip) #preview-toggle { position: static; }
@@ -457,22 +462,17 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .update-banner > .icon { color: var(--glow); }
 .update-banner span { flex: 1; }
 
-/* Several people in the room: the ticket shrinks to a quiet "Convidar" (the code stays in #room-code, hidden, and in the title). */
-#room.crowded .ticket { padding: 0; background: none; }
-#room.crowded .ticket > .muted, #room.crowded #room-code, #room.inviting .ticket > .muted, #room.inviting #room-code { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* Copy while alone, "Convidar" (a popover with the code) once there are others. */
-#room.crowded #copy, #room:not(.crowded) .invite-anchor { display: none; }
-/* The invite on the stage already shows the code: the bar keeps only the copy icon. */
-#room.inviting .ticket { padding: 0; background: none; }
-#room.inviting #copy .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .invite-pop-code { font-size: clamp(18px, 3.2vw, 24px); white-space: nowrap; letter-spacing: 0.06em; color: var(--text); user-select: all; }
 .invite-anchor .popover { width: max-content; max-width: calc(100vw - 32px); justify-items: start; }
 .invite-anchor .popover p { margin: 0; }
-.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#keys-help { min-width: 32px; min-height: 32px; padding: 0; color: var(--muted); font-weight: 600; }
-/* Room: the code sits in the bar; sharers are chips above the stage; our own share panel below. */
-#room .ticket { padding: 4px 6px 4px 14px; gap: 8px; }
-#room .code { font-size: 17px; color: var(--text); }
+/* The shortcut sheet: centred on the stage, over the picture. */
+.popover.sheet { top: calc(50% - 28px); left: 50%; right: auto; transform: translate(-50%, -50%); z-index: 4; width: min(300px, calc(100% - 32px)); padding: 16px 20px; }
+.sheet h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.sheet dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.sheet dt { white-space: nowrap; }
+.sheet dd { margin: 0; color: var(--muted); }
+kbd { font: 600 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; border-radius: 6px; background: var(--panel-3); color: var(--text); }
+/* Room: sharers are chips above the stage; our own share panel below. */
 .sharers { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .sharers ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; }
 .my-live { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -505,23 +505,28 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
 .invite { display: grid; gap: 16px; justify-items: center; }
 .invite strong { color: var(--text); font-size: 20px; letter-spacing: 0.06em; user-select: all; }
 .invite-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-/* A warning over the picture, bottom centre, so it is seen without scrolling. */
-.live-notice {
-  position: absolute; z-index: 3; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
-  width: max-content; max-width: min(640px, calc(100% - 32px)); padding: 6px 6px 6px 16px; border-radius: 14px;
-}
+/* The one queue over the picture, bottom centre (a warning, a quick message or the tip, one at a time). It steps aside
+   for our own thumbnail (left) and for the hide-preview button (right, bottom) so nothing overlaps. */
+.notices { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 16px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; pointer-events: none; }
+.notices > * { pointer-events: auto; }
+.self.pip:not([hidden]) ~ .notices { left: 264px; }
+.self.pip.off:not([hidden]) ~ .notices { left: 190px; }
+.self:not(.pip):not(.off):not([hidden]) ~ .notices { bottom: 56px; }
+.live-notice { display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(640px, 100%); padding: 6px 6px 6px 16px; border-radius: 14px; }
 .live-notice p { margin: 0; min-height: 0; font-size: 14px; }
 .live-notice.warn #live-notice-icon { color: var(--warn); }
-#live-notice-action { min-height: 32px; padding: 4px 14px; font-size: 13px; }
-/* The first-time tip sits above a warning when both show. */
-#live-notice:not([hidden]) ~ #first-tip { bottom: 76px; }
-.toast { position: fixed; z-index: 11; left: 50%; bottom: 80px; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 18px; border-radius: 14px; font-size: 14px; background: rgb(28 28 30 / 92%); animation: arrive 420ms var(--ease-out); }
+#live-notice-action { min-height: 32px; padding: 4px 14px; font-size: 13px; white-space: nowrap; flex: none; }
+.toast { margin: 0; width: max-content; max-width: min(520px, 100%); padding: 10px 18px; border-radius: 14px; font-size: 14px; background: rgb(28 28 30 / 92%); animation: arrive 420ms var(--ease-out); }
 .ended-box { z-index: 3; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; pointer-events: auto; background: var(--bg); border-radius: var(--radius); }
 .ended-box p { margin: 0; font-size: 17px; color: var(--text); max-width: 44ch; }
 #room.connecting #audience-toggle, #room.connecting #audience-panel { display: none; }
-#room.ended .ticket, #room.ended #share-start, #room.ended #audience-toggle, #room.ended #leave, #room.ended .bar .menu-anchor, #room.ended #fullscreen { display: none; }
+#room.ended .invite-anchor, #room.ended #share-start, #room.ended #audience-toggle, #room.ended #leave, #room.ended .bar .menu-anchor, #room.ended #fullscreen { display: none; }
 
-/* Narrow window: the copy and fullscreen buttons keep only their icon (names stay for screen readers). */
+/* Narrow window: the people and fullscreen buttons keep only their icon (names stay for screen readers); "Convidar"
+   keeps its word until the window is far narrower than the minimum. */
 @media (max-width: 900px) {
-  #copy .label, #fullscreen .label, #invite-open .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #audience-toggle .label, #fullscreen .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 560px) {
+  #invite-open .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

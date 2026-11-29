@@ -28,10 +28,10 @@ async function createRoom(win, name) {
   await until(win, "document.getElementById('watch-status').textContent === 'Na sala'", 20000);
   return js(win, "document.getElementById('room-code').textContent");
 }
-// Joins a room by code (no fullscreen) and waits until the room list arrived.
+// Joins a room by code (fullscreen pref off) and waits until the room list arrived.
 async function joinRoom(win, name, code) {
   await js(win, `document.getElementById('nickname').value = ${JSON.stringify(name)}; document.getElementById('code').value = ${JSON.stringify(code)};
-    document.getElementById('start-fullscreen').checked = false; document.getElementById('join-form').requestSubmit();`, true);
+    localStorage.setItem('telao.fullscreen', ''); document.getElementById('join-form').requestSubmit();`, true);
   await until(win, "/^(Na sala|Assistindo)/.test(document.getElementById('watch-status').textContent)", 20000);
 }
 // Leaving while sharing to someone (and removing a member) asks first: click, wait out the double-click guard, click again.
@@ -117,7 +117,15 @@ app.whenReady().then(async () => {
     const code = await createRoom(host, 'Host');
     // Alone in a room with nobody sharing, the stage invites: the code to send plus "Compartilhar minha tela".
     if (await js(host, "document.getElementById('stage-empty').hidden || document.getElementById('stage-invite').hidden || document.getElementById('invite-code').textContent !== document.getElementById('room-code').textContent")) throw new Error('empty room does not show the invite with the code');
-    console.log('room created:', code, '| empty room shows the invite with the code');
+    if (!(await js(host, "document.getElementById('invite-open').offsetParent !== null && !document.getElementById('room-code').offsetParent"))) throw new Error('"Convidar" missing from the bar, or #room-code visible');
+    await js(host, "document.getElementById('invite-open').click()");
+    if (!(await js(host, "!document.getElementById('invite-pop').hidden && document.getElementById('invite-pop-code').textContent === document.getElementById('room-code').textContent"))) throw new Error('"Convidar" does not show the code');
+    await js(host, "document.getElementById('invite-open').click()");
+    await js(host, "document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true }))");
+    if (!(await js(host, "!document.getElementById('keys-sheet').hidden"))) throw new Error('? did not open the shortcut sheet');
+    await js(host, "document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true }))");
+    if (!(await js(host, "document.getElementById('keys-sheet').hidden"))) throw new Error('? did not close the shortcut sheet');
+    console.log('room created:', code, '| empty room shows the invite with the code | "Convidar" and the ? sheet work');
     await startHost(host, { audio: 'system', quality: q1, selector: '.source[data-screen]', scope: 'all', mic: true });
     const mixed = await js(host, "(() => { const s = broadcaster.stream; window.smokeSources = s.sources; return s.getAudioTracks().length + ' audio track, mixed from ' + s.sources.length + ' sources: ' + s.sources.map((t) => t.label || t.kind).join(' + '); })()");
     if (!(await js(host, "document.getElementById('live-info').textContent.includes('todas as saídas')"))) throw new Error('all-outputs scope not applied');
@@ -138,7 +146,7 @@ app.whenReady().then(async () => {
     await js(
       viewer,
       `document.getElementById('nickname').value = '  Smoke  Tester ';
-       document.getElementById('start-fullscreen').checked = true;
+       localStorage.setItem('telao.fullscreen', '1');
        document.getElementById('join-form').requestSubmit();`,
       true,
     );
@@ -146,7 +154,13 @@ app.whenReady().then(async () => {
     // Two windows of one app on one desktop sometimes leave html fullscreen pending: test-only
     // (phase 0 covers the single-window case), so warn loudly instead of failing.
     const autoFs = await until(viewer, isFs, 5000).catch(() => false);
-    console.log(autoFs ? 'fullscreen: "Assistir em tela cheia" opens in fullscreen' : 'WARNING: "Assistir em tela cheia" did not engage in the two-window test');
+    console.log(autoFs ? 'fullscreen: the remembered fullscreen choice opens the room in fullscreen' : 'WARNING: the remembered fullscreen choice did not engage in the two-window test');
+    if (autoFs) { // Esc or leaving only exits: it must not rewrite the remembered choice
+      await js(viewer, 'document.exitFullscreen()');
+      await until(viewer, '!document.fullscreenElement', 5000);
+      if ((await js(viewer, "localStorage.getItem('telao.fullscreen')")) !== '1') throw new Error('fullscreenchange rewrote the fullscreen pref');
+      console.log('fullscreen: leaving it without the toggle keeps the remembered choice');
+    }
     if (process.env.SMOKE_STATS) {
       await wait(20000);
       const stats = await js(host, `(async () => {
@@ -184,7 +198,7 @@ app.whenReady().then(async () => {
     const startedHidden = await js(host, "document.getElementById('preview').hidden");
     if (!startedHidden) throw new Error('a shared whole screen should start with the preview hidden (tunnel effect)');
     // One line on the stage says the preview is hidden (it replaced the separate #self-hint).
-    if (!(await js(host, "document.getElementById('self-state').offsetParent !== null && document.getElementById('self-state').textContent.includes('oculta')"))) throw new Error('no line about the hidden preview');
+    if (!(await js(host, "document.getElementById('self-state').offsetParent !== null && document.getElementById('self-state').textContent.includes('escondida')"))) throw new Error('no line about the hidden preview');
     await js(host, "document.getElementById('preview-toggle').click()");
     if (!(await js(host, "!document.getElementById('preview').hidden && document.getElementById('preview').srcObject === broadcaster.stream"))) throw new Error('preview not shown');
     await js(host, "document.getElementById('preview-toggle').click()");
@@ -195,10 +209,21 @@ app.whenReady().then(async () => {
     await js(host, "document.getElementById('preview-toggle').click()");
     if (!(await js(host, "!document.getElementById('preview').hidden && document.getElementById('preview').srcObject === broadcaster.stream"))) throw new Error('preview not shown again');
     console.log('preview hide/show OK, viewer kept receiving');
+    // One notice queue: a warning (with its own fix) hides the quick message and the tip; closing it brings the message back.
+    const queueState = await js(host, `(() => { toast('Mensagem rápida'); setLiveError('Aviso de teste', { warn: true, fix: 'mic' });
+      const shown = () => ['live-notice', 'toast', 'first-tip'].filter((id) => !document.getElementById(id).hidden).join('+');
+      const a = shown() + ':' + document.getElementById('live-notice-action').textContent; setLiveError(''); const b = shown(); queue.toast = false; syncNotices(); return a + '|' + b + '|' + shown(); })()`);
+    if (queueState !== 'live-notice:Escolher microfone|toast|') throw new Error('notice queue wrong: ' + queueState);
+    if (await js(host, "(() => { queue.toast = true; localStorage.removeItem('telao.tip'); firstTip('host'); const shown = !document.getElementById('first-tip').hidden || queue.tip; queue.toast = false; queue.tip = false; syncNotices(); localStorage.removeItem('telao.tip'); return shown; })()")) throw new Error('first tip shown while a toast is active');
+    console.log('notice queue: a warning wins over a quick message, and its button is "Escolher microfone"');
 
     // Everyone sees who is in the room (collapsible panel, open by default) and who is sharing.
-    const audience = await until(viewer, "!document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').textContent.includes('(2)') && [...document.querySelectorAll('#audience-panel li')].map(li => li.textContent).join(',')");
-    if (audience !== 'Host · anfitrião · transmitindo,Smoke Tester (você)') throw new Error('viewer room list shows ' + audience);
+    const audience = await until(viewer, "document.getElementById('audience-toggle').textContent.includes('(2)') && [...document.querySelectorAll('#audience-panel li')].map(li => li.textContent).join(',')");
+    if (audience !== 'Host · anfitrião · ao vivo,Smoke Tester (você)') throw new Error('viewer room list shows ' + audience);
+    // Watching a friend (theater): the panel starts folded; the button opens it, and the next click folds it again.
+    if (!(await js(viewer, "document.getElementById('audience-panel').hidden && document.getElementById('audience-toggle').getAttribute('aria-expanded') === 'false'"))) throw new Error('audience panel should start folded while watching');
+    await js(viewer, "document.getElementById('audience-toggle').click()");
+    if (!(await js(viewer, "!document.getElementById('audience-panel').hidden"))) throw new Error('audience panel did not open');
     const chips = await js(viewer, "[...document.querySelectorAll('#sharer-list .chip')].map((c) => c.childNodes[0].textContent + '|' + c.querySelector('.chip-key')?.textContent + ':' + c.getAttribute('aria-pressed')).join(',')");
     const hostLabel = await js(host, 'broadcaster.label');
     if (chips !== `Host · ${hostLabel}|1:true`) throw new Error('viewer sharer chips: ' + chips);
@@ -241,7 +266,7 @@ app.whenReady().then(async () => {
     await clickTwice(host, '#stop'); // someone is watching, so it asks first ("Parar para 1 pessoa?")
     await until(viewer, "!document.getElementById('stage-empty').hidden && document.getElementById('stage-empty').textContent.includes('Ninguém está compartilhando') && document.getElementById('watch-status').textContent === 'Na sala' && !document.querySelector('#sharer-list .chip')", 15000);
     if (!(await js(host, "!document.getElementById('room').hidden && document.getElementById('live').hidden && !document.getElementById('share-start').hidden"))) throw new Error('host did not stay in the room after stopping');
-    if (autoFs) await js(viewer, 'document.exitFullscreen()');
+    // (already left fullscreen above)
     console.log('sharing stopped: room still open on both sides, viewer sees "nobody is sharing"');
 
     // The live mix (default output + mic) is released when the broadcast stops (mic light off).
@@ -303,7 +328,7 @@ app.whenReady().then(async () => {
 
     // ---- phase 3b: searching for a room that does not exist, then "Cancelar" ----
     const lost = await newWindow(viewerLog);
-    await js(lost, "document.getElementById('nickname').value = 'Perdido'; document.getElementById('code').value = 'k7mq2xpa9d'; document.getElementById('start-fullscreen').checked = false; connectRoom = () => {}; document.getElementById('join-form').requestSubmit();", true); // the server answers "no such room" at once; a room that never answers is simulated
+    await js(lost, "document.getElementById('nickname').value = 'Perdido'; document.getElementById('code').value = 'k7mq2xpa9d'; localStorage.setItem('telao.fullscreen', ''); connectRoom = () => {}; document.getElementById('join-form').requestSubmit();", true); // the server answers "no such room" at once; a room that never answers is simulated
     await until(lost, "!document.getElementById('stage-wait').hidden", 8000).catch(async (e) => { console.error(await js(lost, "JSON.stringify({ r: Boolean(room), slow: room?.slow, st: document.getElementById('watch-status').textContent, home: document.getElementById('home').hidden, ended: document.getElementById('room-ended-text').textContent })")); throw e; });
     const waiting = await js(lost, "[document.getElementById('share-start').hidden, getComputedStyle(document.getElementById('audience-toggle')).display === 'none', getComputedStyle(document.getElementById('audience-panel')).display === 'none'].join(',')");
     if (waiting !== 'true,true,true') throw new Error('while searching, the room shows its controls: ' + waiting);
