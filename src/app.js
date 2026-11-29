@@ -698,7 +698,10 @@ async function updateDiag() {
       // WebRTC sends few frames when nothing moves; that is not a quality problem.
       const idle = reason === 'none' && s.framesPerSecond != null && s.framesPerSecond < IDLE_FPS;
       const quality = idle ? 'Poucos quadros (normal se a tela estiver parada)' : (SIMPLE_LIMIT[reason] ?? 'Qualidade reduzida');
-      plain = `${quality} · ${s.frameHeight ?? '?'}p · ${s.powerEfficientEncoder ? 'placa de vídeo' : 'processador'}`;
+      // Only when a lighter preset exists (720p30 and 480p30 are already the light ones).
+      const heavy = currentQuality.height > 720 || currentQuality.fps > 30;
+      const hint = reason === 'cpu' && !s.powerEfficientEncoder && heavy ? ' · tente 720p ou 30 fps' : '';
+      plain = `${quality} · ${s.frameHeight ?? '?'}p · ${s.powerEfficientEncoder ? 'placa de vídeo' : 'processador'}${hint}`;
       const limit = reason && reason !== 'none' ? ` · limitado por: ${LIMITED_BY[reason] ?? reason}` : '';
       lines.push(`Vídeo: ${name} · codificado ${s.powerEfficientEncoder ? 'na placa de vídeo' : 'no processador'} (${s.encoderImplementation ?? '?'})`);
       lines.push(`  ${s.frameWidth ?? '?'}×${s.frameHeight ?? '?'} · ${Math.round(s.framesPerSecond ?? 0)} fps · ${kbps} kbps${limit}`);

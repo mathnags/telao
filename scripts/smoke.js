@@ -174,9 +174,19 @@ app.whenReady().then(async () => {
     await js(host, "document.getElementById('on-air').click()"); // opening the popover starts the stats
     const diag = await until(host, "(t => /Vídeo:/.test(t) && /\\d+ kbps/.test(t) && t)(diagDetails)", 15000);
     const plainLine = await js(host, "document.getElementById('diag-out').textContent");
-    if (/fps|kbps|limitado|H264/.test(plainLine) || !/^(Boa|Poucos quadros|Processador|Internet|Qualidade)/.test(plainLine)) throw new Error('diagnostics line is not plain: ' + plainLine);
+    if (/fps|kbps|limitado|H264/.test(plainLine.replace(' · tente 720p ou 30 fps', '')) || !/^(Boa|Poucos quadros|Processador|Internet|Qualidade)/.test(plainLine)) throw new Error('diagnostics line is not plain: ' + plainLine);
     if (/limitado por: nada|no\(a\)/.test(diag)) throw new Error('diagnostic details still have the old wording');
     await js(host, "document.getElementById('on-air').click()");
+    // Real codec on the wire: must be H.264 when this PC can send it; hardware encoder is only logged.
+    const enc = JSON.parse(await js(host, `(async () => {
+      const pc = [...broadcaster.calls.values()][0].peerConnection;
+      const r = await pc.getStats(); let o;
+      r.forEach((x) => { if (x.type === 'outbound-rtp' && x.kind === 'video') o = { codec: r.get(x.codecId)?.mimeType, impl: x.encoderImplementation, hw: x.powerEfficientEncoder }; });
+      o.canH264 = RTCRtpSender.getCapabilities('video').codecs.some((c) => /h264/i.test(c.mimeType));
+      return JSON.stringify(o);
+    })()`));
+    console.log(`video encoder: ${enc.codec} | encoderImplementation=${enc.impl} | powerEfficientEncoder=${enc.hw}`);
+    if (enc.canH264 && !/h264/i.test(enc.codec)) throw new Error('H.264 is available but video is sent as ' + enc.codec);
     console.log('SDP: H.264 first, stereo audio | diagnostics:\n  ' + diag.replace(/\n/g, '\n  '));
     // Hiding the preview frees the host's GPU; friends keep receiving.
     const framesNow = "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames";

@@ -92,6 +92,12 @@
     const payloads = (re) => new Set(lines.map((l) => l.match(re)?.[1]).filter(Boolean));
     const opus = payloads(/^a=rtpmap:(\d+) opus\//i);
     const h264 = payloads(/^a=rtpmap:(\d+) H264\//i);
+    // Among H.264 variants: packetization-mode=1 first, then constrained baseline 42e01f (decoded everywhere); stable otherwise.
+    // Searching the whole SDP is safe: with BUNDLE, payload numbers are unique in the session.
+    const rank = (pt) => {
+      const f = lines.find((l) => l.startsWith(`a=fmtp:${pt} `)) ?? '';
+      return (/packetization-mode=1/.test(f) ? 0 : 2) + (/profile-level-id=42e01f/i.test(f) ? 0 : 1);
+    };
     return lines
       .map((l) => {
         const fmtp = l.match(/^a=fmtp:(\d+) (.*)$/);
@@ -102,7 +108,7 @@
         const video = l.match(/^(m=video \S+ \S+) (.*)$/);
         if (video && h264.size) {
           const list = video[2].split(' ');
-          return `${video[1]} ${[...list.filter((p) => h264.has(p)), ...list.filter((p) => !h264.has(p))].join(' ')}`;
+          return `${video[1]} ${[...list.filter((p) => h264.has(p)).sort((a, b) => rank(a) - rank(b)), ...list.filter((p) => !h264.has(p))].join(' ')}`;
         }
         return l;
       })

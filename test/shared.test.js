@@ -133,6 +133,17 @@ test('tuneSdp asks Opus for stereo at 128 kbps and lists H.264 first', () => {
   assert.equal(out[4], 'm=video 9 UDP/TLS/RTP/SAVPF 102 96 97 103');
   assert.equal(out[8], 'a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f'); // video fmtp untouched
   assert.equal(tuneSdp(tuneSdp(sdp)), tuneSdp(sdp)); // offer + answer both pass through it: idempotent
+  const h264s = [
+    'm=video 9 X 96 100 101 102',
+    'a=rtpmap:96 VP8/90000',
+    'a=rtpmap:100 H264/90000',
+    'a=fmtp:100 packetization-mode=0;profile-level-id=42e01f',
+    'a=rtpmap:101 H264/90000',
+    'a=fmtp:101 packetization-mode=1;profile-level-id=640c1f',
+    'a=rtpmap:102 H264/90000',
+    'a=fmtp:102 packetization-mode=1;profile-level-id=42e01f',
+  ].join('\n');
+  assert.equal(tuneSdp(h264s).split('\n')[0], 'm=video 9 X 102 101 100 96'); // mode 1 + 42e01f, mode 1, mode 0, then VP8
   const plain = 'v=0\nm=video 9 X 96\na=rtpmap:96 VP8/90000';
   assert.equal(tuneSdp(plain), plain); // nothing to tune (no Opus, no H.264): identical, line endings kept
 });
