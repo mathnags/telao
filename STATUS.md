@@ -45,6 +45,11 @@
 - O `.exe` não é assinado: o amigo verá o alerta do SmartScreen (Mais informações → Executar assim mesmo).
 
 ## Bloqueios / decisões pendentes do fundador
+- Decidido pelo fundador (2026-11-30, sessão de perguntas):
+  - Testar antes de construir: depois da v0.6.6, uma sessão de pelo menos 10 min no "Automático" com amigos em outras redes. Passa com no máximo 1 travada/min para quem assiste, com a Conexão em "Boa" ou "Poucos quadros". O fundador e um amigo mandam o "Copiar detalhes" do Desempenho (coleta manual, sem registro automático).
+  - Se reprovar: o "Automático" baixa sozinho para 720p quando o processador fica no limite.
+  - Lote 26 antes do teste: número de protocolo na entrada da sala; se não bater, a entrada é bloqueada e há aviso para quem entra e para o anfitrião. Publicação da v0.6.6 autorizada depois da revisão.
+  - Fica de fora até o teste real pedir: servidor de mídia (sala típica de até 4 pessoas), T4, assinatura do instalador (alerta do SmartScreen aceito) e TURN (só se alguém não conectar; nesse caso um gratuito em `telao.env`).
 - Decidido pelo fundador (2026-11-29): o × do anfitrião só remove a pessoa da sala, sem banir. Quem é removido pode voltar com o código.
 - Opcional: autorizar publicar um visualizador por link (T4), só se quiser que os amigos assistam sem instalar.
 - Cada versão nova (commit + tag + push) continua exigindo autorização do fundador.
