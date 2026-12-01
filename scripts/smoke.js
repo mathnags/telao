@@ -354,6 +354,22 @@ app.whenReady().then(async () => {
     lost.destroy();
     console.log('joining a missing room: controls hidden while searching, Cancelar back to the home screen');
 
+    // ---- phase 3c: someone with another protocol is refused, stays out of the list, the host is told ----
+    await js(host, `(async () => {
+      const p = await openPeer();
+      window.smokeRefusal = [];
+      const c = p.connect(Telao.peerIdFor(Telao.normalizeRoomCode(${JSON.stringify(code)})), { metadata: { name: 'Intruso', protocol: 999 }, reliable: true });
+      c.on('data', (d) => window.smokeRefusal.push(d));
+      window.smokeFake = p;
+    })()`);
+    await until(host, 'window.smokeRefusal && window.smokeRefusal.length > 0', 15000);
+    const refusal = await js(host, 'JSON.stringify(window.smokeRefusal[0])');
+    if (refusal !== JSON.stringify({ type: 'refused', protocol: 1 })) throw new Error('refusal wrong: ' + refusal);
+    const refusedState = await js(host, "[...room.host.members.keys()].includes(window.smokeFake.id) + '|' + document.getElementById('toast').textContent");
+    if (refusedState !== 'false|Intruso tentou entrar com outra versão do Telão.') throw new Error('refused peer handling wrong: ' + refusedState);
+    await js(host, 'window.smokeFake.destroy()');
+    console.log('other protocol: refused, not listed, host saw "' + refusedState.split('|')[1] + '"');
+
     // ---- phase 4: a member whose app dies (no "Sair") leaves the lists (regression from 0.5) ----
     await js(viewer, "document.getElementById('leave').click()");
     await wait(500);

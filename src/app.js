@@ -953,7 +953,7 @@ async function hostRoom(r, retryMs = 0, prev = null) {
       const peer = await openPeer(Telao.peerIdFor(r.code));
       if (room !== r) return peer.destroy();
       keepRegistered(peer);
-      r.host = new Telao.RoomHost(peer, r.code, r.peer.id, { prev });
+      r.host = new Telao.RoomHost(peer, r.code, r.peer.id, { prev, onRefused: (who) => room === r && toast(`${who || 'Alguém'} tentou entrar com outra versão do Telão.`) });
       return;
     } catch (err) {
       if (err.type !== 'unavailable-id' || Date.now() + wait > deadline || room !== r) throw err;
@@ -966,7 +966,7 @@ function connectRoom(r, retryMs = 0) {
   r.retryUntil = Date.now() + retryMs;
   r.hostLeft = false;
   r.conn?.close();
-  const conn = r.peer.connect(Telao.peerIdFor(r.code), { metadata: { name: r.name }, reliable: true });
+  const conn = r.peer.connect(Telao.peerIdFor(r.code), { metadata: { name: r.name, protocol: Telao.PROTOCOL }, reliable: true });
   r.conn = conn;
   let opened = false;
   let gotRoom = false;
@@ -980,6 +980,8 @@ function connectRoom(r, retryMs = 0) {
   conn.on('data', (data) => {
     if (!current()) return;
     if (Telao.isKickedMessage(data)) return endRoom('Você foi removido da sala.');
+    const refused = Telao.parseRefusal(data);
+    if (refused !== null) return endRoom(Telao.refusalText(refused));
     if (data?.type === 'host-left') {
       r.hostLeft = true; // on purpose: if nobody can take over, the room is over and "Entrar de novo" would be pointless
       return lost(); // the room host is leaving: start the handoff now
@@ -1022,6 +1024,8 @@ function retryOrEnd(r) {
 
 // The room host left or dropped: the oldest member takes over, everyone else reconnects.
 async function hostLost(r) {
+  // Closed before the member list arrived (full room, or an older host that refused us): nobody to take over.
+  if (!r.last) return endRoom('Não deu para entrar na sala: ela pode estar cheia ou ter acabado.');
   const next = Telao.nextHost(r.last);
   if (!next) {
     if (r.hostLeft) pref.set('lastCode', ''); // a room that ended for good is not worth offering again

@@ -345,6 +345,37 @@ function roomSetup() {
   return { peer, room, join, last };
 }
 
+test('protocol: absent counts as 1, refusal text depends on who is older', () => {
+  assert.equal(shared.protocolOf({ name: 'Ana' }), shared.PROTOCOL);
+  assert.equal(shared.protocolOf(undefined), shared.PROTOCOL);
+  assert.equal(shared.protocolOf({ protocol: 999 }), 999);
+  assert.equal(shared.parseRefusal({ type: 'room' }), null);
+  assert.equal(shared.parseRefusal({ type: 'refused', protocol: 2 }), 2);
+  assert.match(shared.refusalText(shared.PROTOCOL + 1), /^O seu Telão está desatualizado/);
+  assert.match(shared.refusalText(shared.PROTOCOL - 1), /^O Telão de quem criou a sala está desatualizado/);
+  assert.match(shared.refusalText(shared.PROTOCOL), /em versões diferentes/);
+});
+
+test('room host refuses another protocol, keeps them out and tells the host; absent field gets in', () => {
+  const { peer, last, room } = roomSetup();
+  const refused = [];
+  room.onRefused = (n) => refused.push(n);
+  const mk = (id, metadata) => {
+    const conn = new FakeConn(id, metadata);
+    conn.peerConnection = Object.assign(new EventTarget(), { connectionState: 'new' });
+    peer.emit('connection', conn);
+    conn.emit('open');
+    return conn;
+  };
+  const old = mk('old', { name: 'Velho' }); // 0.6.5: no protocol field
+  assert.deepEqual(last().members.map((m) => m.id), ['old']);
+  const bad = mk('bad', { name: 'Zé', protocol: 999 });
+  assert.deepEqual(bad.sent, [{ type: 'refused', protocol: shared.PROTOCOL }]);
+  assert.deepEqual(last().members.map((m) => m.id), ['old']);
+  assert.deepEqual(refused, ['Zé']);
+  assert.deepEqual(old.sent.at(-1).members.map((m) => m.id), ['old']);
+});
+
 test('sharer peer ids live inside the room and are checked strictly', () => {
   assert.ok(shared.isSharerPeerId(CODE, SHARE_A));
   assert.ok(!shared.isSharerPeerId('zzzzzzzzzz', SHARE_A)); // another room

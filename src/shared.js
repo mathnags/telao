@@ -139,6 +139,19 @@
   const isId = (id) => typeof id === 'string' && id.length > 0 && id.length <= ID_MAX;
   const LABEL_MAX = 60;
 
+  // Only goes up when the messages between apps change in an incompatible way (not on every app version).
+  // A joiner sends it in the connect metadata; a missing field means 1, so 0.6.5 and older still get in.
+  const PROTOCOL = 1;
+  const protocolOf = (metadata) => (metadata?.protocol === undefined ? 1 : Number(metadata.protocol));
+  const refusalMessage = () => ({ type: 'refused', protocol: PROTOCOL });
+  // Joiner side: the host's protocol from a refusal, or null when the message is something else.
+  const parseRefusal = (data) => (data?.type === 'refused' ? Number(data.protocol) : null);
+  function refusalText(hostProtocol) {
+    if (hostProtocol > PROTOCOL) return 'O seu Telão está desatualizado. Abra o app de novo e clique em Reiniciar e atualizar (ou baixe a versão nova); depois tente de novo.';
+    if (hostProtocol < PROTOCOL) return 'O Telão de quem criou a sala está desatualizado. Peça para essa pessoa atualizar e tente de novo.';
+    return 'O seu Telão e o de quem criou a sala estão em versões diferentes. Quem estiver desatualizado abre o app e clica em Reiniciar e atualizar; depois tente de novo.';
+  }
+
   // Member side: only the shape we expect, names/labels cleaned, sharer ids inside this room.
   function parseRoomMessage(data, code) {
     if (!data || data.type !== 'room' || !isId(data.hostId) || !Array.isArray(data.members) || !Array.isArray(data.sharers)) return null;
@@ -167,8 +180,8 @@
   const nextHost = (room) => room?.members.find((m) => m.id !== room.hostId)?.id ?? null;
 
   class RoomHost {
-    constructor(peer, code, ownerId, { onChange = () => {}, kickCloseDelayMs = 500, disconnectGraceMs = 5000, prev = null } = {}) {
-      Object.assign(this, { peer, code, ownerId, onChange, kickCloseDelayMs, disconnectGraceMs });
+    constructor(peer, code, ownerId, { onChange = () => {}, onRefused = () => {}, kickCloseDelayMs = 500, disconnectGraceMs = 5000, prev = null } = {}) {
+      Object.assign(this, { peer, code, ownerId, onChange, onRefused, kickCloseDelayMs, disconnectGraceMs });
       this.members = new Map(); // id -> { name, conn, sharer: { peerId, label } | null }, in join order
       // Which member owns which screen id. A new host after a handoff starts from the last list, so
       // someone else cannot grab a screen id that everyone saw before its owner re-announces it.
@@ -205,6 +218,16 @@
     #accept(conn) {
       conn.on('open', () => {
         if (this.stopped || this.members.size >= MAX_LISTED) return conn.close();
+        if (protocolOf(conn.metadata) !== PROTOCOL) {
+          try {
+            conn.send(refusalMessage());
+          } catch {
+            // already closing
+          }
+          setTimeout(() => conn.close(), this.kickCloseDelayMs); // let the refusal reach them first
+          this.onRefused(conn.metadata?.name ? sanitizeName(conn.metadata.name) : '');
+          return;
+        }
         this.members.get(conn.peer)?.conn.close();
         this.members.delete(conn.peer); // a rejoin goes to the end of the line
         const m = { name: sanitizeName(conn.metadata?.name), conn, sharer: null };
@@ -538,6 +561,10 @@
     AUDIO_BPS,
     parseViewersMessage,
     isKickedMessage,
+    PROTOCOL,
+    protocolOf,
+    parseRefusal,
+    refusalText,
     MAX_LISTED,
     Broadcaster,
     RoomHost,
