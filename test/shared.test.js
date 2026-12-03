@@ -143,7 +143,7 @@ test('tuneSdp asks Opus for stereo at 128 kbps and lists H.264 first', () => {
     'a=rtpmap:102 H264/90000',
     'a=fmtp:102 packetization-mode=1;profile-level-id=42e01f',
   ].join('\n');
-  assert.equal(tuneSdp(h264s).split('\n')[0], 'm=video 9 X 102 101 100 96'); // mode 1 + 42e01f, mode 1, mode 0, then VP8
+  assert.equal(tuneSdp(h264s).split('\n')[0], 'm=video 9 X 101 102 100 96'); // mode 1 in Chromium's order (no 42e01f bias: GPU), mode 0, then VP8
   const plain = 'v=0\nm=video 9 X 96\na=rtpmap:96 VP8/90000';
   assert.equal(tuneSdp(plain), plain); // nothing to tune (no Opus, no H.264): identical, line endings kept
 });
