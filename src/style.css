@@ -388,6 +388,7 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
   border: 1px solid var(--line); border-radius: 12px;
 }
 .audience-panel:empty { display: none; }
+#stage:has(.cameras.strip:not([hidden]):not(.folded)) .audience-panel { max-height: 40%; }
 .audience-panel li { display: flex; align-items: center; gap: 8px; padding: 2px 0; white-space: nowrap; max-width: 280px; }
 .audience-panel li span { overflow: hidden; text-overflow: ellipsis; }
 .audience-panel li::before { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%; background: var(--muted); }
@@ -532,7 +533,8 @@ kbd { font: 600 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; bor
 #room.connecting #audience-toggle, #room.connecting #audience-panel, #room.connecting .camera-anchor { display: none; }
 /* Cameras (functional layout; the final strip and grid are lote 29). Ours is mirrored, like a mirror. */
 /* Cameras. No screen on the stage: a grid of 16:9 tiles as big as the stage allows (--cols x --rows, set from app.js).
-   A screen on: a column in the bottom-right corner, 200px tiles that shrink to fit (never scroll) above the corner. */
+   A screen on: a column in the bottom-right corner, 200px tiles that shrink to fit (never scroll) above the corner.
+   shortcut: tiles stop at 48px, so 6 cameras + a full audience panel in a ~720x520 window overlap the panel; a 2-column strip if friends hit it. */
 .cameras {
   --gap: 8px;
   --w: min((100cqw - 24px - (var(--cols) - 1) * var(--gap)) / var(--cols), (100cqh - 24px - (var(--rows) - 1) * var(--gap)) / var(--rows) * 16 / 9);
@@ -550,11 +552,11 @@ kbd { font: 600 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; bor
 .cameras:not(.strip) #cameras-fold { display: none; }
 /* --top: what the corner column keeps clear above it: the floating bars in theater, plus the open "Na sala" panel
    (--panel-h, measured in app.js). --bottom: the "Ocultar prévia" button under it while our screen fills the stage.
-   40px is the fold button. */
+   The fold button (32px + 2px border) and the gap under it are reserved; the panel is capped so the tiles keep room. */
 .cameras.strip {
   --top: calc(12px + var(--panel-h, 0px));
   --bottom: 12px;
-  --w: min(200px, (100cqh - var(--top) - var(--bottom) - 40px - (var(--n) - 1) * var(--gap)) / var(--n) * 16 / 9);
+  --w: max(48px, min(200px, (100cqh - var(--top) - var(--bottom) - 34px - var(--gap) - (var(--n) - 1) * var(--gap)) / var(--n) * 16 / 9));
   inset: auto 12px var(--bottom) auto; display: flex; flex-direction: column; align-items: flex-end; gap: var(--gap);
 }
 #room.theater .cameras.strip { --top: calc(120px + var(--panel-h, 0px)); }

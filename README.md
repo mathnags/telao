@@ -18,9 +18,14 @@ npm start
 ```
 
 - **Criar uma sala:** escreva seu apelido, clique em "Criar sala" e mande o código no Discord.
-- **Entrar:** informe o apelido e o código e clique em Entrar. Todo mundo precisa ter o app, e na mesma versão: a 0.6 não conversa com a 0.5.
+- **Entrar:** informe o apelido e o código e clique em Entrar. Todo mundo precisa ter o app, e na mesma versão: a 0.7 não conversa com a 0.6. Se a versão não bater, o app avisa quem precisa atualizar.
 - **Compartilhar:** dentro da sala, qualquer um pode clicar em "Compartilhar minha tela". Várias pessoas podem compartilhar ao mesmo tempo. Cada tela vira um botão no topo, e você assiste uma por vez, clicando para trocar.
 - **A sala fica aberta** mesmo sem ninguém compartilhando e só termina quando o último sai. Se o anfitrião sair, quem entrou logo depois dele assume, sem derrubar ninguém.
+
+**Câmeras:**
+- Qualquer um liga a câmera pelo botão de câmera na sala ou pela tecla **C**. Ela começa sempre desligada.
+- Todos na sala veem as câmeras, em até 6 ao mesmo tempo e sem som.
+- Com uma tela no palco, as câmeras aparecem numa faixa sobre ela, que dá para esconder. Quando ninguém compartilha, viram uma grade.
 
 **Dica VALORANT:** use o modo "Janela em tela cheia" ou compartilhe a tela inteira. No modo tela cheia exclusiva, a captura da janela pode ficar preta.
 

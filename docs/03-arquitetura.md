@@ -5,6 +5,7 @@
 - Membro → RoomHost: `camera{peerId}` | `camera-off`. RoomHost → todos: `room{…, cameras:[{id,name,peerId}]}`; no máximo 6 câmeras, a sétima recebe `camera-full`.
 - Cada membro assiste todas as câmeras da lista, menos a sua, numa conexão por câmera, separada da tela assistida. Câmera que cai não é conectada de novo até chegar uma lista nova (`r.camDead`, como `r.dead`).
 - Sucessão: o novo anfitrião herda os donos das câmeras (`prev.cameras`), e quem está com a câmera ligada se reanuncia.
+- Expulsar alguém (`kick`) vale para a tela e para a câmera: o `Broadcaster` guarda os expulsos em `kicked` (mesmo antes de a pessoa conectar, porque o aviso pode chegar antes da conexão) e fecha qualquer conexão deles, na tela e na câmera. Não é banimento: quem reentra na sala com o código volta a ver tudo.
 - A câmera sempre começa desligada ao entrar na sala; só o dispositivo escolhido fica salvo.
 
 ## v0.6 — sala com várias telas

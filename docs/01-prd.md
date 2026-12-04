@@ -30,6 +30,7 @@ Aprovado pelo fundador em 2026-11-27 (portão da Fase 2), com PRD e UX num só d
 | H23 | Assistir uma tela por vez e trocar | Cada tela compartilhada vira um chip "Nome · janela"; quem entra assiste a primeira automaticamente; clicar em outro chip troca de tela; se a tela assistida sai, passa para a próxima ou mostra "Ninguém está compartilhando" |
 | H24 | O anfitrião passa o posto adiante | Se o anfitrião sair (ou cair), quem entrou primeiro depois dele assume em até ~15 s; quem assiste não perde o vídeo; quem compartilha continua no ar; o novo anfitrião ganha o × para expulsar |
 | H25 | Ver e ajustar o desempenho | Painel "Diagnóstico" (placa de vídeo ou processador, fps, o que limita); "Ocultar preview"; H.264 por hardware e som estéreo 128 kbps |
+| H26 | Câmeras na sala (v0.7) | Qualquer um liga a câmera (botão ou tecla C); ela começa sempre desligada; todos veem as câmeras, sem som e com até 6 ao mesmo tempo (a sétima recebe aviso de sala cheia); com uma tela no palco, as câmeras formam uma faixa no canto que pode ser escondida; sem tela, viram uma grade; quem é expulso perde também a câmera de todos; a v0.7 não conversa com a 0.6 |
 
 A H2, a H6, a H9, a H15 e a H21 passam a valer dentro da sala da H22: parar de compartilhar não fecha a sala, e quem expulsa é o anfitrião da sala.
 
