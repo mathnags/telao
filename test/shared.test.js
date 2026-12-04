@@ -317,6 +317,19 @@ test('kicking someone whose channel already broke still removes them', () => {
   assert.deepEqual(b.viewerNames, []);
 });
 
+test('a kicked viewer is never served again by that broadcast, even if kicked before connecting', () => {
+  const { peer, b, join } = setup();
+  join('v1', 'Ana');
+  b.kick('v1');
+  const back = join('v1', 'Ana');
+  assert.ok(back.closed);
+  assert.equal(peer.calls.length, 1);
+  assert.equal(b.kick('v2'), false); // not watching (yet)
+  assert.ok(join('v2', 'Beto').closed);
+  join('v3', 'Caio'); // anyone else still gets in
+  assert.deepEqual(b.viewerNames, ['Caio']);
+});
+
 test('isKickedMessage recognizes only the kick notice', () => {
   assert.ok(isKickedMessage({ type: 'kicked' }));
   assert.ok(!isKickedMessage({ type: 'viewers', names: [] }));
@@ -533,6 +546,32 @@ test('the room host takes 6 cameras and refuses the seventh; a freed slot can be
   conns[0].emit('data', { type: 'camera-off' });
   conns[6].emit('data', { type: 'camera', peerId: camOf(6) });
   assert.deepEqual(last().cameras.map((c) => c.id), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
+});
+
+test('kicking a member with the camera on takes the camera off the list and frees the slot', () => {
+  const { join, last, room } = roomSetup();
+  join('owner', 'Ana');
+  const beto = join('beto', 'Beto');
+  beto.emit('data', { type: 'camera', peerId: CAM_A });
+  assert.equal(last().cameras.length, 1);
+  room.kick('beto');
+  assert.deepEqual(last().cameras, []);
+  assert.ok(!last().members.some((m) => m.id === 'beto'));
+});
+
+test('a camera Broadcaster (video only) kicks a viewer like a screen does', () => {
+  const peer = new FakePeer();
+  const video = fakeTrack('video');
+  const b = new Broadcaster(peer, { getTracks: () => [video] }, { kickCloseDelayMs: 0 });
+  const conn = new FakeConn('caio', { name: 'Caio' });
+  peer.emit('connection', conn);
+  conn.emit('open');
+  assert.equal(b.viewers, 1);
+  assert.equal(b.kick('caio'), true);
+  assert.deepEqual(conn.sent.at(-1), { type: 'kicked' });
+  assert.ok(peer.calls[0].closed);
+  assert.equal(b.viewers, 0);
+  assert.ok(!video.stopped); // the camera stays on for everyone else
 });
 
 test('member-side parsing keeps up to 6 valid cameras and tolerates a list without them', () => {

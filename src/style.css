@@ -377,7 +377,7 @@ video { width: 100%; background: #000; border-radius: var(--radius); display: bl
   border: 2px solid var(--line-strong); border-top-color: var(--muted); border-radius: 50%; animation: spin 900ms linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.stage { position: relative; min-height: 0; }
+.stage { position: relative; min-height: 0; container-type: size; } /* the camera tiles are sized from it */
 #remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* Overlays on the video are frosted glass, so the picture shows through. */
 .glass { background: var(--glass); backdrop-filter: blur(20px) saturate(180%); border: 1px solid var(--line); }
@@ -531,14 +531,52 @@ kbd { font: 600 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; bor
 .ended-box p { margin: 0; font-size: 17px; color: var(--text); max-width: 44ch; }
 #room.connecting #audience-toggle, #room.connecting #audience-panel, #room.connecting .camera-anchor { display: none; }
 /* Cameras (functional layout; the final strip and grid are lote 29). Ours is mirrored, like a mirror. */
-.cameras { position: absolute; z-index: 2; inset: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-content: center; gap: 8px; padding: 8px; }
-.cameras.strip { inset: auto 12px 12px auto; display: flex; padding: 0; }
-.cameras figure { position: relative; margin: 0; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
-.cameras.strip figure { width: 160px; box-shadow: 0 0 0 1px var(--line-strong); }
+/* Cameras. No screen on the stage: a grid of 16:9 tiles as big as the stage allows (--cols x --rows, set from app.js).
+   A screen on: a column in the bottom-right corner, 200px tiles that shrink to fit (never scroll) above the corner. */
+.cameras {
+  --gap: 8px;
+  --w: min((100cqw - 24px - (var(--cols) - 1) * var(--gap)) / var(--cols), (100cqh - 24px - (var(--rows) - 1) * var(--gap)) / var(--rows) * 16 / 9);
+  position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; pointer-events: none;
+}
+.cameras > * { pointer-events: auto; }
+.camera-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); width: calc(var(--cols) * var(--w) + (var(--cols) - 1) * var(--gap)); }
+.cameras figure { position: relative; flex: none; width: var(--w); margin: 0; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; }
 .cameras video { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
 .cameras .me video { transform: scaleX(-1); }
-.cameras figcaption { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgb(0 0 0 / 60%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cameras figcaption {
+  position: absolute; inset: auto 0 0; padding: 20px 10px 6px; font-size: 13px; font-weight: 500;
+  background: linear-gradient(transparent, rgb(0 0 0 / 55%)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cameras:not(.strip) #cameras-fold { display: none; }
+/* --top: what the corner column keeps clear above it: the floating bars in theater, plus the open "Na sala" panel
+   (--panel-h, measured in app.js). --bottom: the "Ocultar prévia" button under it while our screen fills the stage.
+   40px is the fold button. */
+.cameras.strip {
+  --top: calc(12px + var(--panel-h, 0px));
+  --bottom: 12px;
+  --w: min(200px, (100cqh - var(--top) - var(--bottom) - 40px - (var(--n) - 1) * var(--gap)) / var(--n) * 16 / 9);
+  inset: auto 12px var(--bottom) auto; display: flex; flex-direction: column; align-items: flex-end; gap: var(--gap);
+}
+#room.theater .cameras.strip { --top: calc(120px + var(--panel-h, 0px)); }
+#room.theater .stage:fullscreen .cameras.strip { --top: calc(12px + var(--panel-h, 0px)); }
+#stage:has(.self:not(.pip):not(.off):not([hidden])) .cameras.strip { --bottom: 56px; }
+.cameras.strip .camera-tiles { flex-direction: column; flex-wrap: nowrap; width: auto; }
+.cameras.strip figure { border-radius: 12px; box-shadow: 0 0 0 1px var(--line-strong), 0 12px 28px -8px rgb(0 0 0 / 70%); }
+.cameras.strip figcaption { padding: 16px 8px 4px; font-size: 12px; }
+.cameras.folded .camera-tiles { display: none; }
+/* Like the preview button: an icon over the column; folded, it says "Câmeras (N)". It fades with the bars. */
+#cameras-fold { min-height: 32px; min-width: 32px; padding: 4px; font-size: 13px; transition: opacity 250ms var(--ease); }
+#cameras-fold:hover { background: rgb(58 58 60 / 80%); }
+.cameras:not(.folded) #cameras-fold .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cameras.folded #cameras-fold { padding: 4px 12px; }
+#room.idle #cameras-fold { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 250ms var(--ease), visibility 0s linear 250ms; }
+/* The message queue and the update card keep clear of the corner column. */
+.cameras.strip:not([hidden]) ~ .notices { right: 236px; }
+.cameras.strip.folded:not([hidden]) ~ .notices { right: 160px; }
+#room:not([hidden]):has(.cameras.strip:not([hidden])) ~ .update-banner { right: 236px; max-width: min(520px, calc(100vw - 252px)); }
+#room:not([hidden]):has(.cameras.strip.folded:not([hidden])) ~ .update-banner { right: 160px; max-width: min(520px, calc(100vw - 176px)); }
 #camera-error:empty { display: none; }
+#camera-switch[aria-disabled="true"] { opacity: 0.5; cursor: default; transform: none; }
 #room.ended .invite-anchor, #room.ended #share-start, #room.ended #audience-toggle, #room.ended #leave, #room.ended .bar .menu-anchor, #room.ended #fullscreen { display: none; }
 
 /* Narrow window: the people and fullscreen buttons keep only their icon (names stay for screen readers); "Convidar"

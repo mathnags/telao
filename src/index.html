@@ -189,7 +189,7 @@
           </div>
         </div>
         <div class="menu-anchor camera-anchor">
-          <button id="camera-toggle" class="ghost icon-only" aria-pressed="false" aria-expanded="false" aria-controls="camera-pop" aria-label="Câmera" title="Câmera desligada: ligar ou escolher qual"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-video-off" /></svg></button>
+          <button id="camera-toggle" class="ghost icon-only" aria-keyshortcuts="C" aria-expanded="false" aria-controls="camera-pop" aria-label="Câmera (desligada)" title="Câmera desligada: ligar ou escolher qual (C)"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-video-off" /></svg></button>
           <div id="camera-pop" class="popover glass" role="group" aria-label="Câmera" tabindex="-1" hidden>
             <label for="camera-device">Câmera</label>
             <select id="camera-device"><option value="">Câmera padrão</option></select>
@@ -237,8 +237,11 @@
       </nav>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline></video>
-        <!-- Cameras (v0.7): a grid over the stage when no screen is on, a strip in the corner over one. -->
-        <div id="cameras" class="cameras" role="group" aria-label="Câmeras" hidden></div>
+        <!-- Cameras (v0.7): a grid over the stage when no screen is on, a column in the corner over one (it can be folded). -->
+        <div id="cameras" class="cameras" role="group" aria-label="Câmeras" hidden>
+          <button id="cameras-fold" class="glass" aria-expanded="true" aria-controls="camera-tiles" title="Esconder as câmeras"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-eye-off" /></svg><span class="label">Câmeras</span></button>
+          <div id="camera-tiles" class="camera-tiles"></div>
+        </div>
         <div id="stage-empty" class="stage-empty">
           <p id="stage-empty-text">Ninguém está compartilhando. Clique em "Compartilhar minha tela".</p>
           <!-- Still looking for the room after a few seconds: say so, and a way out. -->
@@ -276,6 +279,7 @@
             <dt><kbd>S</kbd></dt><dd>compartilhar ou trocar</dd>
             <dt><kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>parar</dd>
             <dt><kbd>P</kbd></dt><dd>quem está na sala</dd>
+            <dt><kbd>C</kbd></dt><dd>ligar ou desligar a câmera</dd>
             <dt><kbd>?</kbd></dt><dd>esta lista</dd>
           </dl>
         </div>

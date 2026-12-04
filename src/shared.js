@@ -329,6 +329,8 @@
       this.calls = new Map();
       this.names = new Map();
       this.conns = new Map();
+      // Removed from the room: never served again by this broadcast. Not a ban: rejoining the room brings a new peer id.
+      this.kicked = new Set();
       this.stopped = false;
       peer.on('connection', (conn) => this.#accept(conn));
     }
@@ -348,6 +350,7 @@
 
     // Host removes a viewer: tell them, cut the video now, close the channel shortly after.
     kick(peerId) {
+      this.kicked.add(peerId); // even if not watching yet: the kick notice can beat their connection here
       const call = this.calls.get(peerId);
       const conn = this.conns.get(peerId);
       if (!call) return false;
@@ -367,6 +370,7 @@
 
     #accept(conn) {
       conn.on('open', () => {
+        if (this.kicked.has(conn.peer)) return conn.close();
         if (this.stopped || this.calls.has(conn.peer)) return;
         const call = this.peer.call(conn.peer, this.stream, { sdpTransform: tuneSdp });
         this.calls.set(conn.peer, call);

@@ -430,16 +430,20 @@ app.whenReady().then(async () => {
     }
 
     // ---- cameras: Caio turns hers on; Beto and Host get it on its own connection, apart from the screen they watch ----
-    if (await js(caio, "document.getElementById('camera-toggle').getAttribute('aria-pressed') !== 'false' || Boolean(camera)")) throw new Error('the camera must start off in a room');
-    await js(caio, "document.getElementById('camera-toggle').click(); document.getElementById('camera-switch').click()");
-    const mine = "(() => { const v = document.querySelector('#cameras figure.me video'); return Boolean(camera) && v?.srcObject === camera.stream && getComputedStyle(v).transform !== 'none' && camera.stream.getAudioTracks().length === 0 && document.getElementById('camera-toggle').getAttribute('aria-pressed') === 'true'; })()";
+    if (await js(caio, "document.getElementById('camera-toggle').getAttribute('aria-label') !== 'Câmera (desligada)' || document.getElementById('camera-toggle').hasAttribute('aria-pressed') || Boolean(camera)")) throw new Error('the camera must start off in a room');
+    await js(caio, "document.getElementById('camera-toggle').click(); document.getElementById('camera-switch').focus(); document.getElementById('camera-switch').click()");
+    const mine = "(() => { const v = document.querySelector('#cameras figure.me video'); return Boolean(camera) && v?.srcObject === camera.stream && getComputedStyle(v).transform !== 'none' && camera.stream.getAudioTracks().length === 0 && document.getElementById('camera-toggle').getAttribute('aria-label') === 'Câmera (ligada)'; })()";
     await until(caio, mine, 15000).catch(async (err) => {
       console.error('caio camera:', await js(caio, "document.getElementById('camera-error').textContent + ' | ' + Boolean(camera)"));
       throw err;
     });
+    // Turning it on keeps the focus on the button (aria-disabled while busy, never disabled) and is announced.
+    const a11y = await js(caio, "[document.activeElement.id, document.getElementById('camera-switch').disabled, document.getElementById('camera-switch').getAttribute('aria-disabled'), document.getElementById('sr-live').textContent].join('|')");
+    if (a11y !== 'camera-switch|false|false|Câmera ligada') throw new Error('camera switch focus/announcement wrong: ' + a11y);
+    await js(caio, "document.getElementById('camera-toggle').click()"); // close the popover
     const camWidth = "(async () => { const c = [...room.cams.values()][0]; let w = 0; (await c?.call?.peerConnection?.getStats())?.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'video') w = x.frameWidth || 0; }); return w; })()";
     for (const [name, win] of [['Beto', beto], ['Host', host]]) {
-      await until(win, "room.cams.size === 1 && document.querySelector('#cameras figcaption')?.textContent === 'Caio' && document.getElementById('cameras').classList.contains('strip')", 15000);
+      await until(win, "room.cams.size === 1 && document.querySelector('#cameras figcaption')?.textContent === 'Caio' && document.getElementById('cameras').classList.contains('strip') && document.querySelector('#cameras figure').offsetWidth === 200", 15000);
       const w = await until(win, camWidth, 20000).catch(async (err) => {
         console.error(name, 'camera:', await js(win, "JSON.stringify([...room.cams.values()].map((c) => ({ call: Boolean(c.call), stream: Boolean(c.stream) })))"));
         throw err;
@@ -447,7 +451,43 @@ app.whenReady().then(async () => {
       console.log(`camera: ${name} receives Caio's camera at frameWidth ${w}`);
     }
     if (!(await js(beto, "document.getElementById('watch-status').textContent === 'Assistindo Caio' && room.watching?.peerId !== [...room.cams.keys()][0]"))) throw new Error('the camera took over the screen connection');
+    // The strip folds to "Câmeras (1)" and comes back; the choice is only for this window.
+    await js(beto, "document.getElementById('cameras-fold').click()");
+    const folded = await js(beto, "[document.getElementById('cameras').classList.contains('folded'), getComputedStyle(document.getElementById('camera-tiles')).display, document.getElementById('cameras-fold').getAttribute('aria-expanded'), document.getElementById('cameras-fold').textContent].join('|')");
+    if (folded !== 'true|none|false|Câmeras (1)') throw new Error('folding the camera strip wrong: ' + folded);
+    await js(beto, "document.getElementById('cameras-fold').click()");
+    if (await js(beto, "document.getElementById('cameras').classList.contains('folded') || getComputedStyle(document.getElementById('camera-tiles')).display === 'none'")) throw new Error('the camera strip did not come back');
+    console.log('camera: Beto folded the strip to "Câmeras (1)" and brought it back');
+
+    // Switching the device while on: the same deviceId through replaceStream (the fake device may be the only one); Beto keeps receiving.
+    const camFrames = "(async () => { let f = 0; (await [...room.cams.values()][0]?.call?.peerConnection?.getStats())?.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'video') f = x.framesDecoded || 0; }); return f; })()";
+    await js(caio, "window.smokeOldCam = camera.stream.getVideoTracks()[0]; const d = document.getElementById('camera-device'); d.value = d.options[d.options.length - 1].value; d.dispatchEvent(new Event('change'))");
+    await until(caio, "!cameraBusy && camera.stream.getVideoTracks()[0] !== window.smokeOldCam && window.smokeOldCam.readyState === 'ended' && document.querySelector('#cameras figure.me video').srcObject === camera.stream", 10000);
+    const cf0 = await js(beto, camFrames);
+    await wait(2000);
+    const cf1 = await js(beto, camFrames);
+    if (!(cf1 > cf0)) throw new Error(`Beto stopped receiving Caio's camera after the device switch (${cf0} -> ${cf1})`);
+    console.log(`camera: device switched while on (replaceStream); Beto kept receiving (${cf0} -> ${cf1} frames)`);
+
+    // Off by the button: the tile goes away for the others. Back on with the C key.
+    await js(caio, "document.getElementById('camera-toggle').click(); document.getElementById('camera-switch').click(); document.getElementById('camera-toggle').click()");
+    if (await js(caio, "Boolean(camera) || document.getElementById('sr-live').textContent !== 'Câmera desligada'")) throw new Error('turning the camera off by the button failed');
+    for (const win of [beto, host]) await until(win, "room.cams.size === 0 && document.getElementById('cameras').hidden", 15000);
+    console.log("camera: Caio turned it off by the button; Beto and Host dropped the tile");
+    await key(caio, 'c');
+    await until(caio, mine, 15000);
+    for (const win of [beto, host]) await until(win, "room.cams.size === 1 && !document.getElementById('cameras').hidden", 15000);
+    console.log('camera: C turned it back on');
+    // C is ignored while choosing in a field.
+    await js(caio, "document.getElementById('camera-device').focus(); document.getElementById('camera-device').dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))");
+    await wait(800);
+    if (!(await js(caio, "Boolean(camera) && !cameraBusy"))) throw new Error('C toggled the camera while the camera field had the focus');
+    await js(caio, "document.activeElement.blur()");
     await js(caio, "window.smokeCamTracks = camera.stream.getTracks()");
+    // Host turns its camera on before leaving: it must go away for the others with the host.
+    await key(host, 'c');
+    await until(host, "Boolean(camera)", 15000);
+    for (const win of [beto, caio]) await until(win, `room.cams.size === ${win === beto ? 2 : 1} && [...document.querySelectorAll('#cameras figcaption')].some((c) => c.textContent === 'Host')`, 15000);
 
     const betoFrames = () => js(beto, "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames");
     const fBefore = await betoFrames();
@@ -467,16 +507,38 @@ app.whenReady().then(async () => {
     await until(caio, "!room.watching && !document.getElementById('self').hidden && !document.getElementById('self').classList.contains('pip')", 15000);
     for (let i = 0; i < 6; i++, await wait(500)) if (await js(caio, 'Boolean(room.watching)')) throw new Error("Caio keeps reconnecting to the departed host's screen");
     console.log('room host left: Beto took over, Caio still sharing, Beto kept watching, Caio dropped the old screen');
+    // Caio's screen fills her stage with the preview on: someone else's camera must not cover "Ocultar prévia" (strip or folded).
+    await js(caio, "document.getElementById('self').classList.contains('off') && document.getElementById('preview-toggle').click()");
+    await key(beto, 'c');
+    await until(caio, "room.cams.size === 1 && document.getElementById('cameras').classList.contains('strip') && !document.getElementById('self').classList.contains('off')", 15000);
+    const previewFree = "(() => { const b = document.getElementById('preview-toggle').getBoundingClientRect(); return document.getElementById('preview-toggle').contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); })()";
+    if (!(await js(caio, previewFree))) throw new Error('the camera strip covers "Ocultar prévia"');
+    await js(caio, "document.getElementById('cameras-fold').click()");
+    const foldedFree = await js(caio, previewFree);
+    await js(caio, "document.getElementById('cameras-fold').click()");
+    if (!foldedFree) throw new Error('"Câmeras (N)" covers "Ocultar prévia"');
+    await key(beto, 'c');
+    await until(caio, "room.cams.size === 0", 15000);
+    console.log('camera: with our screen filling the stage, the strip and "Câmeras (N)" keep clear of "Ocultar prévia"');
     await until(beto, "room.last.cameras.length === 1 && room.last.cameras[0].name === 'Caio' && room.cams.size === 1", 15000);
     await until(beto, camWidth, 10000);
+    await until(caio, "room.cams.size === 0 && ![...document.querySelectorAll('#cameras figcaption')].some((c) => c.textContent === 'Host')", 15000);
+    console.log("camera: the room host left with the camera on; it went away for Beto and Caio");
     console.log("camera: Caio's camera survived the host change (re-announced to Beto)");
     await clickTwice(caio, '#leave');
     if (!(await js(caio, "!camera && window.smokeCamTracks.every((t) => t.readyState === 'ended')"))) throw new Error('leaving the room left the camera on');
     await until(beto, "room.cams.size === 0 && document.getElementById('cameras').hidden", 15000);
     console.log("camera: leaving stopped Caio's camera and Beto dropped it");
     await until(beto, "document.querySelectorAll('#audience-panel li').length === 1 && !document.getElementById('stage-empty').hidden", 15000).catch(async (err) => { console.error('beto at end:', await state(beto), await js(beto, "JSON.stringify({ sharers: room?.last?.sharers.length, watching: Boolean(room?.watching), src: Boolean(document.getElementById('remote').srcObject), settle: room?.settleUntil - Date.now() })")); throw err; });
+    // No screen on the stage: the cameras are a grid, ours mirrored in it.
+    await key(beto, 'c');
+    await until(beto, "Boolean(camera) && !document.getElementById('cameras').hidden && !document.getElementById('cameras').classList.contains('strip') && document.querySelector('#cameras figure.me') && document.getElementById('stage-empty').hidden", 15000);
+    console.log('camera: with no screen on, the cameras are a grid');
     await js(beto, "document.getElementById('leave').click()");
-    console.log('last members left; room closed');
+    await key(beto, 'c'); // out of the room: nothing happens
+    await wait(800);
+    if (await js(beto, "Boolean(camera) || cameraBusy || !document.getElementById('camera-pop').hidden || room !== null")) throw new Error('C did something outside a room');
+    console.log('last members left; room closed (C ignored outside the room)');
 
     console.log('SMOKE OK');
     app.exit(0);

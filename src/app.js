@@ -1007,6 +1007,7 @@ function connectRoom(r, retryMs = 0) {
     r.last = snap;
     r.dead.clear(); // a fresh list: screens that failed may be back (or are gone from it)
     r.camDead.clear();
+    syncCameras(r);
     // New room host after a handoff: tell it again that we are sharing (and that our camera is on).
     if (broadcaster && !snap.sharers.some((s) => s.id === r.peer.id)) announceShare();
     if (camera && !snap.cameras.some((c) => c.id === r.peer.id)) announceCamera();
@@ -1047,7 +1048,9 @@ async function hostLost(r) {
   }
   setStatus('Trocando de anfitrião…', true);
   // Sharers re-announce to the new host one by one: keep watching meanwhile.
+  // 15 s: as long as hostRoom() keeps retrying the room id, so by then every owner has reconnected and re-announced.
   r.settleUntil = Date.now() + 15000;
+  setTimeout(() => room === r && (syncCameras(r), renderRoom()), 15500); // cameras nobody re-announced go away
   r.settleHost = r.last.hostId;
   if (next === r.peer.id && !r.host) {
     try {
@@ -1129,10 +1132,13 @@ async function startCamera() {
     camera = new Telao.Broadcaster(peer, stream, { onCall: (call) => tuneSender(call, Telao.CAMERA) });
     peer.on('error', (err) => console.warn('camera peer error', err));
     announceCamera();
+    announce('Câmera ligada');
   } catch (err) {
     stream?.getTracks().forEach((t) => t.stop());
     peer?.destroy();
-    if (!err.gone) setCameraError(cameraError(err));
+    if (err.gone || room !== r) return;
+    setCameraError(cameraError(err));
+    if ($('camera-pop').hidden) $('camera-toggle').click(); // turned on with C: the popover shows why it failed
   } finally {
     cameraBusy = false;
     renderRoom();
@@ -1144,6 +1150,13 @@ function stopCamera() {
   camera = null;
   announceCamera();
   renderRoom();
+}
+// The camera button in the popover and the C key. No camera to pick from: C opens the popover instead.
+function toggleCamera() {
+  if (camera) {
+    stopCamera();
+    announce('Câmera desligada');
+  } else startCamera();
 }
 function announceCamera() {
   const conn = room?.conn;
@@ -1169,7 +1182,9 @@ function closeCamera(r, peerId) {
 function cameraDied(r, peerId) {
   r.camDead.add(peerId);
   closeCamera(r, peerId);
-  if (room === r) renderRoom();
+  if (room !== r) return;
+  syncCameras(r);
+  renderRoom();
 }
 function syncCameras(r) {
   if (!r?.peer || !r.last) return;
@@ -1179,13 +1194,14 @@ function syncCameras(r) {
   for (const peerId of listed) if (!r.cams.has(peerId) && !r.camDead.has(peerId)) watchCamera(r, peerId);
 }
 // One tile per camera; tiles are kept (not rebuilt) so their videos keep playing.
+let camerasFolded = false;
 function renderCameras(r, screenOn) {
   const items = camera ? [{ key: 'me', name: 'Você', stream: camera.stream, me: true }] : [];
   for (const c of r?.last?.cameras ?? []) {
     const cam = c.id !== r.peer?.id && r.cams.get(c.peerId);
     if (cam) items.push({ key: c.peerId, name: c.name, stream: cam.stream });
   }
-  const box = $('cameras');
+  const box = $('camera-tiles');
   const keys = new Set(items.map((i) => i.key));
   for (const fig of [...box.children]) if (!keys.has(fig.dataset.key)) fig.remove();
   for (const { key, name, stream, me } of items) {
@@ -1202,15 +1218,27 @@ function renderCameras(r, screenOn) {
     const video = fig.querySelector('video');
     if (video.srcObject !== stream) video.srcObject = stream;
   }
-  box.hidden = !items.length;
-  box.classList.toggle('strip', screenOn);
+  const cams = $('cameras');
+  cams.hidden = !items.length;
+  cams.classList.toggle('strip', screenOn);
+  cams.classList.toggle('folded', screenOn && camerasFolded);
+  // The grid is laid out from the count: 1, 2 side by side, 2x2 up to 4, 3x2 up to 6.
+  const n = items.length;
+  cams.style.setProperty('--n', n);
+  cams.style.setProperty('--cols', n <= 1 ? 1 : n <= 4 ? 2 : 3);
+  cams.style.setProperty('--rows', n <= 2 ? 1 : 2);
+  const fold = $('cameras-fold');
+  fold.setAttribute('aria-expanded', String(!camerasFolded));
+  fold.title = camerasFolded ? 'Mostrar as câmeras' : 'Esconder as câmeras';
+  setLabel(fold, `Câmeras (${n})`);
+  setIcon(fold, camerasFolded ? 'i-video' : 'i-eye-off');
   const on = Boolean(camera);
-  $('camera-toggle').setAttribute('aria-pressed', String(on));
-  $('camera-toggle').title = on ? 'Câmera ligada: desligar ou trocar' : 'Câmera desligada: ligar ou escolher qual';
+  $('camera-toggle').setAttribute('aria-label', on ? 'Câmera (ligada)' : 'Câmera (desligada)');
+  $('camera-toggle').title = on ? 'Câmera ligada: desligar ou trocar (C)' : 'Câmera desligada: ligar ou escolher qual (C)';
   setIcon($('camera-toggle'), on ? 'i-video' : 'i-video-off');
   setIcon($('camera-switch'), on ? 'i-video-off' : 'i-video');
   setLabel($('camera-switch'), cameraBusy ? 'Ligando…' : on ? 'Desligar câmera' : 'Ligar câmera');
-  $('camera-switch').disabled = cameraBusy || !r?.last;
+  $('camera-switch').setAttribute('aria-disabled', String(cameraBusy || !r?.last)); // not `disabled`: the focus stays on it
   return items.length > 0 && !screenOn; // the grid covers the stage
 }
 
@@ -1279,6 +1307,7 @@ function startLinkStats(r, call) {
 function answerCall(r, call) {
   const cam = room === r && r.cams.get(call.peer);
   if (cam) {
+    if (cam.call !== call) cam.call?.close();
     cam.call = call;
     call.answer(undefined, { sdpTransform: Telao.tuneSdp }); // receive-only
     Telao.watchConnection(call.peerConnection, () => r.cams.get(call.peer)?.call === call && cameraDied(r, call.peer), 5000);
@@ -1317,7 +1346,10 @@ function renderRoom() {
   const sharers = snap?.sharers ?? [];
   const others = sharers.filter((s) => s.id !== me);
   const listed = r?.watching && others.some((s) => s.peerId === r.watching.peerId);
-  if (listed && snap.hostId !== r.settleHost) r.settleUntil = 0; // the new host lists it again
+  if (listed && snap.hostId !== r.settleHost && r.settleUntil) {
+    r.settleUntil = 0; // the new host lists it again
+    syncCameras(r); // so cameras nobody re-announced go away now, not 15 s later
+  }
   if (r?.watching && snap && Date.now() > r.settleUntil && !listed) stopWatching(r);
   const next = others.find((s) => !r.dead.has(s.peerId));
   if (r?.peer && !r.watching && next) watchSharer(r, next.peerId);
@@ -1374,7 +1406,6 @@ function renderRoom() {
   $('self').classList.toggle('pip', Boolean(watched)); // watching a friend too: our screen shrinks to a corner
 
   const playing = Boolean($('remote').srcObject);
-  syncCameras(r);
   const grid = renderCameras(r, playing || Boolean(watched) || mine);
   $('stage-empty').hidden = playing || !r || (mine && !watched) || grid;
   // Alone in the room, nobody sharing: the stage helps the room host invite people.
@@ -1596,7 +1627,12 @@ $('mic').addEventListener('change', () => {
   syncOptionsSummary();
 });
 $('output-scope').addEventListener('change', () => pref.set('outputScope', $('output-scope').value));
-$('camera-switch').addEventListener('click', () => (camera ? stopCamera() : startCamera()));
+$('camera-switch').addEventListener('click', () => $('camera-switch').getAttribute('aria-disabled') !== 'true' && toggleCamera());
+// The strip over a screen can be folded to a small "Câmeras (N)"; for this session only.
+$('cameras-fold').addEventListener('click', () => {
+  camerasFolded = !camerasFolded;
+  renderRoom();
+});
 // The chosen camera is remembered (like the microphone); being on is not. Switching while on keeps every viewer.
 $('camera-device').addEventListener('change', async () => {
   pref.set('camera', $('camera-device').value);
@@ -1641,6 +1677,11 @@ const qualityPop = popover($('quality-toggle'), $('quality-pop'), () => $('quali
 for (const type of ['open', 'close']) for (const pop of ['audio-pop', 'quality-pop']) $(pop).addEventListener(type, () => $('picker').classList.toggle('options-open', audioPop.isOpen || qualityPop.isOpen));
 // The cards stop above the footer, whatever height it has (it wraps in a narrow window).
 new ResizeObserver(() => $('picker').style.setProperty('--footer-h', `${$('picker-actions').offsetHeight}px`)).observe($('picker-actions'));
+// The camera column starts under the open "Na sala" panel (same corner), plus an 8px gap.
+new ResizeObserver(() => {
+  const h = $('audience-panel').offsetHeight;
+  $('stage').style.setProperty('--panel-h', `${h ? h + 8 : 0}px`);
+}).observe($('audience-panel'));
 
 // Like a video player: while we watch a friend's screen, the bars fade after 2.5 s without
 // the mouse moving. They stay while the mouse or keyboard focus is on them, the mouse is on any
@@ -1651,7 +1692,7 @@ function wake() {
   clearTimeout(autoHide.timer);
   if (!autoHide.allowed) return;
   autoHide.timer = setTimeout(() => {
-    const busy = document.querySelector('.popover:not([hidden])') || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible), #room :is(button, a):hover');
+    const busy = document.querySelector('.popover:not([hidden])') || document.querySelector('#room > .bar:hover, #room > .sharers:hover, #room > .bar:has(:focus-visible), #room > .sharers:has(:focus-visible), #cameras-fold:focus-visible, #room :is(button, a):hover');
     if (busy) wake();
     else $('room').classList.add('idle');
   }, 2500);
@@ -1667,7 +1708,7 @@ $('room').addEventListener('pointerdown', wake);
 document.addEventListener('keydown', () => !$('room').hidden && wake());
 navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
 // Room shortcuts, ignored while typing or choosing in a field: F fullscreen, M mute, 1-9 the Nth screen,
-// S share or switch, Shift+S stop, P the room panel, ? the list of shortcuts.
+// S share or switch, Shift+S stop, P the room panel, C the camera, ? the list of shortcuts.
 document.addEventListener('keydown', (e) => {
   if ($('room').hidden || $('room').classList.contains('ended') || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   const key = e.key.toLowerCase();
@@ -1677,7 +1718,11 @@ document.addEventListener('keydown', (e) => {
     else if (broadcaster) $('switch-source').click();
     else if (room?.last) $(!$('share-start').hidden ? 'share-start' : 'invite-share').click();
   } else if (e.key === '?') keysSheet.isOpen ? keysSheet.close(true) : $('keys-open').click();
-  else if (key === 'p') $('room').classList.contains('connecting') || toggleAudience(undefined, !autoHide.allowed);
+  else if (key === 'c') {
+    if (!room?.last) return;
+    if (camera || $('camera-device').options.length > 1) toggleCamera();
+    else if ($('camera-pop').hidden) $('camera-toggle').click(); // no camera found: the popover says why and lets them try
+  } else if (key === 'p') $('room').classList.contains('connecting') || toggleAudience(undefined, !autoHide.allowed);
   else if (key === 'm') {
     $('remote').muted = !$('remote').muted;
     applyVolume();
