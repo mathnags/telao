@@ -329,13 +329,15 @@ const shared = require('../src/shared');
 const CODE = 'k7mq2xpa9d';
 const SHARE_A = shared.sharerPeerId(CODE, 'abcdefghjk');
 const SHARE_B = shared.sharerPeerId(CODE, 'mnpqrstuvw');
+const CAM_A = shared.cameraPeerId(CODE, 'abcdefghjk');
+const camOf = (i) => shared.cameraPeerId(CODE, 'abcdefghj' + 'kmnpqrstuv'[i]);
 
 function roomSetup() {
   const peer = new FakePeer();
   const snaps = [];
   const room = new shared.RoomHost(peer, CODE, 'owner', { onChange: (s) => snaps.push(s), kickCloseDelayMs: 0, disconnectGraceMs: 20 });
   const join = (id, name) => {
-    const conn = new FakeConn(id, { name });
+    const conn = new FakeConn(id, { name, protocol: shared.PROTOCOL });
     conn.peerConnection = Object.assign(new EventTarget(), { connectionState: 'new' });
     peer.emit('connection', conn);
     conn.emit('open');
@@ -345,9 +347,10 @@ function roomSetup() {
   return { peer, room, join, last };
 }
 
-test('protocol: absent counts as 1, refusal text depends on who is older', () => {
-  assert.equal(shared.protocolOf({ name: 'Ana' }), shared.PROTOCOL);
-  assert.equal(shared.protocolOf(undefined), shared.PROTOCOL);
+test('protocol: 2 since cameras; absent counts as 1, refusal text depends on who is older', () => {
+  assert.equal(shared.PROTOCOL, 2);
+  assert.equal(shared.protocolOf({ name: 'Ana' }), 1);
+  assert.equal(shared.protocolOf(undefined), 1);
   assert.equal(shared.protocolOf({ protocol: 999 }), 999);
   assert.equal(shared.parseRefusal({ type: 'room' }), null);
   assert.equal(shared.parseRefusal({ type: 'refused', protocol: 2 }), 2);
@@ -356,7 +359,7 @@ test('protocol: absent counts as 1, refusal text depends on who is older', () =>
   assert.match(shared.refusalText(shared.PROTOCOL), /em versões diferentes/);
 });
 
-test('room host refuses another protocol, keeps them out and tells the host; absent field gets in', () => {
+test('room host refuses another protocol (0.6.x included: absent or 1), keeps them out and tells the host', () => {
   const { peer, last, room } = roomSetup();
   const refused = [];
   room.onRefused = (n) => refused.push(n);
@@ -367,13 +370,15 @@ test('room host refuses another protocol, keeps them out and tells the host; abs
     conn.emit('open');
     return conn;
   };
-  const old = mk('old', { name: 'Velho' }); // 0.6.5: no protocol field
-  assert.deepEqual(last().members.map((m) => m.id), ['old']);
+  const ok = mk('ok', { name: 'Ana', protocol: shared.PROTOCOL });
+  assert.deepEqual(last().members.map((m) => m.id), ['ok']);
+  const older = mk('old', { name: 'Velho' }); // 0.6.5: no protocol field
+  const v066 = mk('v066', { name: 'Bia', protocol: 1 });
   const bad = mk('bad', { name: 'Zé', protocol: 999 });
-  assert.deepEqual(bad.sent, [{ type: 'refused', protocol: shared.PROTOCOL }]);
-  assert.deepEqual(last().members.map((m) => m.id), ['old']);
-  assert.deepEqual(refused, ['Zé']);
-  assert.deepEqual(old.sent.at(-1).members.map((m) => m.id), ['old']);
+  for (const c of [older, v066, bad]) assert.deepEqual(c.sent, [{ type: 'refused', protocol: shared.PROTOCOL }]);
+  assert.deepEqual(last().members.map((m) => m.id), ['ok']);
+  assert.deepEqual(refused, ['Velho', 'Bia', 'Zé']);
+  assert.deepEqual(ok.sent.at(-1).members.map((m) => m.id), ['ok']);
 });
 
 test('sharer peer ids live inside the room and are checked strictly', () => {
@@ -395,6 +400,7 @@ test('room host lists members in join order, shares and unshares, and everyone g
     hostId: 'owner',
     members: [{ id: 'owner', name: 'Ana' }, { id: 'beto', name: 'Beto' }],
     sharers: [{ id: 'beto', name: 'Beto', peerId: SHARE_A, label: 'VALORANT' }],
+    cameras: [],
   });
   assert.deepEqual(owner.sent.at(-1), last());
   owner.emit('data', { type: 'share', peerId: SHARE_A, label: 'stolen' }); // someone else's sharer id
@@ -415,7 +421,7 @@ test('room host drops members that leave or whose connection dies; the room stay
   caio.peerConnection.connectionState = 'disconnected';
   caio.peerConnection.dispatchEvent(new Event('connectionstatechange'));
   await new Promise((r) => setTimeout(r, 60));
-  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [] });
+  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [], cameras: [] });
 });
 
 test('the room host can kick (members cannot ask for it); the kicked member is told and sharers are asked to cut them', () => {
@@ -464,8 +470,9 @@ test('a member saying goodbye leaves at once; a stopping room host tells everyon
   const owner = join('owner', 'Ana');
   const beto = join('beto', 'Beto');
   beto.emit('data', { type: 'share', peerId: SHARE_A, label: 'x' });
+  beto.emit('data', { type: 'camera', peerId: CAM_A });
   beto.emit('data', { type: 'leave' });
-  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [] });
+  assert.deepEqual(last(), { type: 'room', hostId: 'owner', members: [{ id: 'owner', name: 'Ana' }], sharers: [], cameras: [] });
   room.stop();
   assert.deepEqual(owner.sent.at(-1), { type: 'host-left' });
   await new Promise((r) => setTimeout(r, 10));
@@ -477,12 +484,96 @@ test('after a handoff, a screen id from the last list stays with its owner', () 
   const snaps = [];
   const prev = { hostId: 'old', members: [], sharers: [{ id: 'beto', peerId: SHARE_A, name: 'Beto', label: 'x' }] };
   new shared.RoomHost(peer, CODE, 'caio', { onChange: (s) => snaps.push(s), prev });
-  const join = (id) => { const c = new FakeConn(id, { name: id }); peer.emit('connection', c); c.emit('open'); return c; };
+  const join = (id) => { const c = new FakeConn(id, { name: id, protocol: shared.PROTOCOL }); peer.emit('connection', c); c.emit('open'); return c; };
   const caio = join('caio');
   caio.emit('data', { type: 'share', peerId: SHARE_A, label: 'fake' }); // Caio reconnects first and tries Beto's screen id
   assert.deepEqual(snaps.at(-1).sharers, []);
   join('beto').emit('data', { type: 'share', peerId: SHARE_A, label: 'VALORANT' });
   assert.deepEqual(snaps.at(-1).sharers, [{ id: 'beto', name: 'beto', peerId: SHARE_A, label: 'VALORANT' }]);
+});
+
+test('camera peer ids live inside the room and never pass for a screen id (and back)', () => {
+  assert.ok(shared.isCameraPeerId(CODE, CAM_A));
+  assert.ok(!shared.isSharerPeerId(CODE, CAM_A));
+  assert.ok(!shared.isCameraPeerId(CODE, SHARE_A));
+  assert.ok(!shared.isCameraPeerId('zzzzzzzzzz', CAM_A));
+  assert.ok(!shared.isCameraPeerId(CODE, CAM_A + 'x'));
+  assert.ok(!shared.isCameraPeerId(CODE, shared.cameraPeerId(CODE, 'ABCDEFGHJK')));
+  assert.ok(!shared.isCameraPeerId(CODE, null));
+});
+
+test('camera messages: on/off are member messages; screens and cameras are independent', () => {
+  assert.deepEqual(shared.parseMemberMessage({ type: 'camera', peerId: CAM_A }, CODE), { type: 'camera', peerId: CAM_A });
+  assert.equal(shared.parseMemberMessage({ type: 'camera', peerId: SHARE_A }, CODE), null);
+  assert.equal(shared.parseMemberMessage({ type: 'share', peerId: CAM_A, label: 'x' }, CODE), null);
+  assert.deepEqual(shared.parseMemberMessage({ type: 'camera-off' }, CODE), { type: 'camera-off' });
+  const { join, last } = roomSetup();
+  join('owner', 'Ana');
+  const beto = join('beto', 'Beto');
+  beto.emit('data', { type: 'share', peerId: SHARE_A, label: 'x' });
+  beto.emit('data', { type: 'camera', peerId: CAM_A });
+  assert.deepEqual(last().cameras, [{ id: 'beto', name: 'Beto', peerId: CAM_A }]);
+  beto.emit('data', { type: 'camera-off' });
+  assert.deepEqual(last().cameras, []);
+  assert.equal(last().sharers.length, 1); // turning the camera off keeps the screen on
+  beto.emit('data', { type: 'camera', peerId: CAM_A });
+  beto.emit('data', { type: 'unshare' });
+  assert.equal(last().cameras.length, 1); // and the other way around
+});
+
+test('the room host takes 6 cameras and refuses the seventh; a freed slot can be taken', () => {
+  const { join, last } = roomSetup();
+  const conns = Array.from({ length: 8 }, (_, i) => join('m' + i, 'M' + i));
+  for (let i = 0; i < 7; i++) conns[i].emit('data', { type: 'camera', peerId: camOf(i) });
+  assert.equal(shared.MAX_CAMERAS, 6);
+  assert.deepEqual(last().cameras.map((c) => c.id), ['m0', 'm1', 'm2', 'm3', 'm4', 'm5']);
+  assert.deepEqual(conns[6].sent.at(-1), { type: 'camera-full' });
+  conns[0].emit('data', { type: 'camera', peerId: camOf(0) }); // re-announcing your own camera is not a seventh
+  assert.equal(last().cameras.length, 6);
+  conns[0].emit('data', { type: 'camera-off' });
+  conns[6].emit('data', { type: 'camera', peerId: camOf(6) });
+  assert.deepEqual(last().cameras.map((c) => c.id), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
+});
+
+test('member-side parsing keeps up to 6 valid cameras and tolerates a list without them', () => {
+  const cams = [{ id: 'a', name: 'A ', peerId: CAM_A }, { id: 'b', peerId: SHARE_A }, { id: 'c', peerId: 'telao-evil' }, ...Array.from({ length: 8 }, (_, i) => ({ id: 'x' + i, name: 'X', peerId: camOf(i) }))];
+  const snap = shared.parseRoomMessage({ type: 'room', hostId: 'a', members: [], sharers: [], cameras: cams }, CODE);
+  assert.equal(snap.cameras.length, 6);
+  assert.deepEqual(snap.cameras[0], { id: 'a', name: 'A', peerId: CAM_A });
+  assert.deepEqual(shared.parseRoomMessage({ type: 'room', hostId: 'a', members: [], sharers: [] }, CODE).cameras, []);
+});
+
+test('after a handoff, cameras from the last list stay with their owners until they re-announce', () => {
+  const peer = new FakePeer();
+  const snaps = [];
+  const prev = { hostId: 'old', members: [], sharers: [], cameras: [{ id: 'beto', peerId: CAM_A, name: 'Beto' }] };
+  new shared.RoomHost(peer, CODE, 'caio', { onChange: (s) => snaps.push(s), prev });
+  const join = (id) => { const c = new FakeConn(id, { name: id, protocol: shared.PROTOCOL }); peer.emit('connection', c); c.emit('open'); return c; };
+  join('caio').emit('data', { type: 'camera', peerId: CAM_A }); // someone else grabbing Beto's camera id
+  assert.deepEqual(snaps.at(-1).cameras, []);
+  join('beto').emit('data', { type: 'camera', peerId: CAM_A });
+  assert.deepEqual(snaps.at(-1).cameras, [{ id: 'beto', name: 'beto', peerId: CAM_A }]);
+});
+
+test('a video-only camera stream: viewers get called, and replaceStream swaps the video without breaking', async () => {
+  const peer = new FakePeer();
+  const video = fakeTrack('video');
+  const b = new Broadcaster(peer, { getTracks: () => [video] });
+  const conn = new FakeConn('v1', { name: 'Ana' });
+  peer.emit('connection', conn);
+  conn.emit('open');
+  const next = fakeTrack('video');
+  await b.replaceStream({ getTracks: () => [next] });
+  assert.equal(peer.calls[0].peerConnection.getSenders()[0].track, next);
+  assert.ok(video.stopped && !next.stopped);
+  // A sender whose kind the new stream lacks goes silent instead of keeping a stopped track.
+  const s = fakeStream();
+  const b2 = new Broadcaster(new FakePeer(), s);
+  const c2 = new FakeConn('v2', {});
+  b2.peer.emit('connection', c2);
+  c2.emit('open');
+  await b2.replaceStream({ getTracks: () => [next] });
+  assert.deepEqual(b2.peer.calls[0].peerConnection.getSenders().map((x) => x.track), [next, null]);
 });
 
 test('describeCodeProblem says what is wrong with a pasted code', () => {

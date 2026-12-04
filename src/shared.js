@@ -133,13 +133,21 @@
   const sharerPeerId = (code, suffix) => `${PREFIX}${code}-${suffix}`;
   const isSharerPeerId = (code, id) =>
     typeof id === 'string' && id.length === PREFIX.length + CODE_LEN * 2 + 1 && id.startsWith(`${PREFIX}${code}-`) && normalizeRoomCode(id.slice(-CODE_LEN)) === id.slice(-CODE_LEN);
+  // Cameras (v0.7) get their own peer: telao-<code>-cam-<10 chars>, never mistaken for a screen id (other length).
+  const cameraPeerId = (code, suffix) => `${PREFIX}${code}-cam-${suffix}`;
+  const isCameraPeerId = (code, id) =>
+    typeof id === 'string' && id.length === PREFIX.length + CODE_LEN * 2 + 5 && id.startsWith(`${PREFIX}${code}-cam-`) && normalizeRoomCode(id.slice(-CODE_LEN)) === id.slice(-CODE_LEN);
+  const MAX_CAMERAS = 6;
+  // 360p at 24 fps, video only (the voice stays on Discord), bitrate fixed per viewer.
+  const CAMERA = { width: 640, height: 360, fps: 24, kbps: 500 };
   const ID_MAX = 64;
   const isId = (id) => typeof id === 'string' && id.length > 0 && id.length <= ID_MAX;
   const LABEL_MAX = 60;
 
   // Only goes up when the messages between apps change in an incompatible way (not on every app version).
   // A joiner sends it in the connect metadata; a missing field means 1, so 0.6.5 and older still get in.
-  const PROTOCOL = 1;
+  // 2: cameras (v0.7). Older apps know nothing of them, so they are refused on the way in.
+  const PROTOCOL = 2;
   const protocolOf = (metadata) => (metadata?.protocol === undefined ? 1 : Number(metadata.protocol));
   const refusalMessage = () => ({ type: 'refused', protocol: PROTOCOL });
   // Joiner side: the host's protocol from a refusal, or null when the message is something else.
@@ -158,7 +166,11 @@
       .filter((s) => isId(s?.id) && isSharerPeerId(code, s.peerId))
       .slice(0, MAX_LISTED)
       .map((s) => ({ id: s.id, peerId: s.peerId, name: sanitizeName(s.name), label: cleanLabel(s.label) }));
-    return { hostId: data.hostId, members, sharers };
+    const cameras = (Array.isArray(data.cameras) ? data.cameras : [])
+      .filter((c) => isId(c?.id) && isCameraPeerId(code, c.peerId))
+      .slice(0, MAX_CAMERAS)
+      .map((c) => ({ id: c.id, peerId: c.peerId, name: sanitizeName(c.name) }));
+    return { hostId: data.hostId, members, sharers, cameras };
   }
   const cleanLabel = (raw) =>
     [...String(raw ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, LABEL_MAX).join('').trim();
@@ -167,7 +179,8 @@
   function parseMemberMessage(data, code) {
     if (!data || typeof data.type !== 'string') return null;
     if (data.type === 'share' && isSharerPeerId(code, data.peerId)) return { type: 'share', peerId: data.peerId, label: cleanLabel(data.label) };
-    if (data.type === 'unshare' || data.type === 'leave') return { type: data.type };
+    if (data.type === 'camera' && isCameraPeerId(code, data.peerId)) return { type: 'camera', peerId: data.peerId };
+    if (data.type === 'unshare' || data.type === 'leave' || data.type === 'camera-off') return { type: data.type };
     return null;
   }
   // Sharers get this from the room host and cut that person's video.
@@ -180,10 +193,10 @@
   class RoomHost {
     constructor(peer, code, ownerId, { onChange = () => {}, onRefused = () => {}, kickCloseDelayMs = 500, disconnectGraceMs = 5000, prev = null } = {}) {
       Object.assign(this, { peer, code, ownerId, onChange, onRefused, kickCloseDelayMs, disconnectGraceMs });
-      this.members = new Map(); // id -> { name, conn, sharer: { peerId, label } | null }, in join order
-      // Which member owns which screen id. A new host after a handoff starts from the last list, so
-      // someone else cannot grab a screen id that everyone saw before its owner re-announces it.
-      this.owners = new Map((prev?.sharers ?? []).map((s) => [s.peerId, s.id]));
+      this.members = new Map(); // id -> { name, conn, sharer: { peerId, label } | null, camera: peerId | null }, in join order
+      // Which member owns which screen or camera id. A new host after a handoff starts from the last list, so
+      // someone else cannot grab an id that everyone saw before its owner re-announces it.
+      this.owners = new Map([...(prev?.sharers ?? []), ...(prev?.cameras ?? [])].map((s) => [s.peerId, s.id]));
       this.stopped = false;
       peer.on('connection', (conn) => this.#accept(conn));
     }
@@ -195,6 +208,7 @@
         hostId: this.ownerId,
         members: list.map(([id, m]) => ({ id, name: m.name })),
         sharers: list.filter(([, m]) => m.sharer).map(([id, m]) => ({ id, name: m.name, ...m.sharer })),
+        cameras: list.filter(([, m]) => m.camera).map(([id, m]) => ({ id, name: m.name, peerId: m.camera })),
       };
     }
 
@@ -228,7 +242,7 @@
         }
         this.members.get(conn.peer)?.conn.close();
         this.members.delete(conn.peer); // a rejoin goes to the end of the line
-        const m = { name: sanitizeName(conn.metadata?.name), conn, sharer: null };
+        const m = { name: sanitizeName(conn.metadata?.name), conn, sharer: null, camera: null };
         this.members.set(conn.peer, m);
         const drop = () => {
           if (this.members.get(conn.peer) !== m) return;
@@ -252,11 +266,21 @@
     #message(id, m, data) {
       const msg = parseMemberMessage(data, this.code);
       if (!msg) return;
-      if (msg.type === 'share') {
-        if ((this.owners.get(msg.peerId) ?? id) !== id) return; // someone else's screen
+      if (msg.type === 'share' || msg.type === 'camera') {
+        if ((this.owners.get(msg.peerId) ?? id) !== id) return; // someone else's screen or camera
+        if (msg.type === 'camera' && !m.camera && [...this.members.values()].filter((x) => x.camera).length >= MAX_CAMERAS) {
+          try {
+            m.conn.send({ type: 'camera-full' });
+          } catch {
+            // mid-disconnect: nothing to tell
+          }
+          return;
+        }
         this.owners.set(msg.peerId, id);
-        m.sharer = { peerId: msg.peerId, label: msg.label };
-      } else m.sharer = null;
+        if (msg.type === 'share') m.sharer = { peerId: msg.peerId, label: msg.label };
+        else m.camera = msg.peerId;
+      } else if (msg.type === 'camera-off') m.camera = null;
+      else m.sharer = null;
       this.#changed();
     }
 
@@ -380,7 +404,8 @@
     }
 
     // Switch what is shared without dropping anyone: swap tracks on every live connection.
-    // Both streams always carry one video and one audio track (silent if needed), so kinds match.
+    // Screens always carry one video and one audio track (silent if needed), so kinds match. A kind the new
+    // stream lacks (a video-only camera) goes silent on that sender rather than keep a track about to be stopped.
     async replaceStream(next) {
       const old = this.stream;
       this.stream = next; // viewers joining from now on get the new one
@@ -388,8 +413,7 @@
       for (const call of this.calls.values()) {
         for (const sender of call.peerConnection?.getSenders() ?? []) {
           const kind = sender.track?.kind;
-          const track = kind && next.getTracks().find((t) => t.kind === kind);
-          if (track) swaps.push(sender.replaceTrack(track));
+          if (kind) swaps.push(sender.replaceTrack(next.getTracks().find((t) => t.kind === kind) ?? null));
         }
       }
       await Promise.allSettled(swaps);
@@ -568,6 +592,10 @@
     RoomHost,
     sharerPeerId,
     isSharerPeerId,
+    cameraPeerId,
+    isCameraPeerId,
+    MAX_CAMERAS,
+    CAMERA,
     parseRoomMessage,
     parseMemberMessage,
     parseKickNotice,

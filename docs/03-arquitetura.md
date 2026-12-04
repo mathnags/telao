@@ -1,5 +1,12 @@
 # Arquitetura — Telão
 
+## v0.7 — câmeras na sala (protocolo 2)
+- Quem liga a câmera roda um segundo `Broadcaster` em `telao-código-cam-xxxxxxxxxx` (640×360, 24 fps, só vídeo, ~500 kbps por amigo, `contentHint` 'motion').
+- Membro → RoomHost: `camera{peerId}` | `camera-off`. RoomHost → todos: `room{…, cameras:[{id,name,peerId}]}`; no máximo 6 câmeras, a sétima recebe `camera-full`.
+- Cada membro assiste todas as câmeras da lista, menos a sua, numa conexão por câmera, separada da tela assistida. Câmera que cai não é conectada de novo até chegar uma lista nova (`r.camDead`, como `r.dead`).
+- Sucessão: o novo anfitrião herda os donos das câmeras (`prev.cameras`), e quem está com a câmera ligada se reanuncia.
+- A câmera sempre começa desligada ao entrar na sala; só o dispositivo escolhido fica salvo.
+
 ## v0.6 — sala com várias telas
 ```
 Membro (todos, inclusive o anfitrião): Peer(aleatório) ──conexão de dados──► RoomHost em Peer("telao-código") (só no anfitrião)

@@ -39,6 +39,8 @@
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
       <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
       <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5" /><rect x="2" y="6" width="14" height="12" rx="2" /></symbol>
+      <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M10.7 6H14a2 2 0 0 1 2 2v2.5l5.2-3.1a.5.5 0 0 1 .8.5v8.2" /><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" /><path d="m2 2 20 20" /></symbol>
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol>
     </svg>
 
@@ -186,6 +188,15 @@
             <select id="sink"><option value="">Saída padrão</option></select>
           </div>
         </div>
+        <div class="menu-anchor camera-anchor">
+          <button id="camera-toggle" class="ghost icon-only" aria-pressed="false" aria-expanded="false" aria-controls="camera-pop" aria-label="Câmera" title="Câmera desligada: ligar ou escolher qual"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-video-off" /></svg></button>
+          <div id="camera-pop" class="popover glass" role="group" aria-label="Câmera" tabindex="-1" hidden>
+            <label for="camera-device">Câmera</label>
+            <select id="camera-device"><option value="">Câmera padrão</option></select>
+            <button id="camera-switch" class="secondary" type="button"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-video" /></svg><span class="label">Ligar câmera</span></button>
+            <p id="camera-error" class="error small" role="alert"></p>
+          </div>
+        </div>
         <div class="menu-anchor">
           <button id="perf-toggle" class="ghost icon-only" aria-expanded="false" aria-controls="perf-pop" aria-label="Desempenho" title="Desempenho: como está a conexão e a transmissão"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-activity" /></svg></button>
           <div id="perf-pop" class="popover glass" role="group" aria-label="Desempenho" tabindex="-1" hidden>
@@ -226,6 +237,8 @@
       </nav>
       <div class="stage" id="stage">
         <video id="remote" autoplay playsinline></video>
+        <!-- Cameras (v0.7): a grid over the stage when no screen is on, a strip in the corner over one. -->
+        <div id="cameras" class="cameras" role="group" aria-label="Câmeras" hidden></div>
         <div id="stage-empty" class="stage-empty">
           <p id="stage-empty-text">Ninguém está compartilhando. Clique em "Compartilhar minha tela".</p>
           <!-- Still looking for the room after a few seconds: say so, and a way out. -->

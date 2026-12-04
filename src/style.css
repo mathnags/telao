@@ -529,7 +529,16 @@ kbd { font: 600 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; bor
 .toast { margin: 0; width: max-content; max-width: min(520px, 100%); padding: 10px 18px; border-radius: 14px; font-size: 14px; background: rgb(28 28 30 / 92%); animation: arrive 420ms var(--ease-out); }
 .ended-box { z-index: 3; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; pointer-events: auto; background: var(--bg); border-radius: var(--radius); }
 .ended-box p { margin: 0; font-size: 17px; color: var(--text); max-width: 44ch; }
-#room.connecting #audience-toggle, #room.connecting #audience-panel { display: none; }
+#room.connecting #audience-toggle, #room.connecting #audience-panel, #room.connecting .camera-anchor { display: none; }
+/* Cameras (functional layout; the final strip and grid are lote 29). Ours is mirrored, like a mirror. */
+.cameras { position: absolute; z-index: 2; inset: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-content: center; gap: 8px; padding: 8px; }
+.cameras.strip { inset: auto 12px 12px auto; display: flex; padding: 0; }
+.cameras figure { position: relative; margin: 0; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
+.cameras.strip figure { width: 160px; box-shadow: 0 0 0 1px var(--line-strong); }
+.cameras video { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.cameras .me video { transform: scaleX(-1); }
+.cameras figcaption { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgb(0 0 0 / 60%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#camera-error:empty { display: none; }
 #room.ended .invite-anchor, #room.ended #share-start, #room.ended #audience-toggle, #room.ended #leave, #room.ended .bar .menu-anchor, #room.ended #fullscreen { display: none; }
 
 /* Narrow window: the people and fullscreen buttons keep only their icon (names stay for screen readers); "Convidar"

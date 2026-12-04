@@ -156,6 +156,7 @@ const refreshDevices = () =>
   Promise.all([
     fillDevices($('mic'), 'audioinput', pref.get('mic', ''), 'Microfone'),
     fillDevices($('sink'), 'audiooutput', pref.get('sink', ''), 'Saída'),
+    fillDevices($('camera-device'), 'videoinput', pref.get('camera', ''), 'Câmera'),
   ]).then(() => {
     syncOptionsSummary();
     return applySink();
@@ -596,7 +597,8 @@ function armKick(id, from = document.activeElement?.closest?.('.kick')) {
   if (back) document.querySelector(`#${back.list} .kick[data-id="${CSS.escape(back.id)}"]`)?.focus();
 }
 
-async function applyBitrate(pc) {
+// quality: the screen's preset by default; the camera passes Telao.CAMERA (fixed bitrate, video only).
+async function applyBitrate(pc, quality = currentQuality) {
   if (pc.connectionState !== 'connected') return;
   for (const sender of pc.getSenders()) {
     const params = sender.getParameters();
@@ -607,18 +609,18 @@ async function applyBitrate(pc) {
       continue;
     }
     if (sender.track?.kind !== 'video') continue;
-    params.encodings[0].maxBitrate = currentQuality.kbps * 1000; // per friend; mesh, so upload = kbps × friends
+    params.encodings[0].maxBitrate = quality.kbps * 1000; // per friend; mesh, so upload = kbps × friends
     // Auto: trade resolution and fps evenly (screen capture otherwise keeps resolution and drops fps).
     // Fixed presets set none: 'maintain-framerate' pinned viewers at 480x270 in the smoke test.
-    if (currentQuality.auto) params.degradationPreference = 'balanced';
+    if (quality.auto) params.degradationPreference = 'balanced';
     else delete params.degradationPreference;
     await sender.setParameters(params).catch((err) => console.warn('maxBitrate not applied', err));
   }
 }
 
-function tuneSender(call) {
+function tuneSender(call, quality) {
   const pc = call.peerConnection;
-  pc.addEventListener('connectionstatechange', () => applyBitrate(pc));
+  pc.addEventListener('connectionstatechange', () => applyBitrate(pc, quality));
 }
 
 // Stop sharing; we stay in the room (and keep watching others).
@@ -916,7 +918,8 @@ async function enterRoom(code, name, create) {
   if (room) return;
   fieldError('nickname', '');
   fieldError('code', '');
-  const r = (room = { code, name, peer: null, conn: null, host: null, last: null, watching: null, retryUntil: 0, settleUntil: 0, settleHost: null, dead: new Set(), create, slow: false });
+  const r = (room = { code, name, peer: null, conn: null, host: null, last: null, watching: null, retryUntil: 0, settleUntil: 0, settleHost: null, dead: new Set(), cams: new Map(), camDead: new Set(), create, slow: false });
+  setCameraError(''); // the camera always starts off in a new room
   // Still no answer after 3 s: the stage offers "Cancelar" (the home screen is already behind us).
   setTimeout(() => {
     if (room !== r || r.last) return;
@@ -987,7 +990,15 @@ function connectRoom(r, retryMs = 0) {
       return lost(); // the room host is leaving: start the handoff now
     }
     const kicked = Telao.parseKickNotice(data);
-    if (kicked) return broadcaster?.kick(kicked);
+    if (kicked) {
+      broadcaster?.kick(kicked); // a removed person loses our screen and our camera
+      camera?.kick(kicked);
+      return;
+    }
+    if (data?.type === 'camera-full') {
+      stopCamera();
+      return toast(CAMERA_FULL);
+    }
     const snap = Telao.parseRoomMessage(data, r.code);
     if (!snap) return;
     if (!gotRoom) pref.set('lastCode', r.code); // the room really opened: offer it again on the home screen
@@ -995,8 +1006,10 @@ function connectRoom(r, retryMs = 0) {
     homeBusy(null);
     r.last = snap;
     r.dead.clear(); // a fresh list: screens that failed may be back (or are gone from it)
-    // New room host after a handoff: tell it again that we are sharing.
+    r.camDead.clear();
+    // New room host after a handoff: tell it again that we are sharing (and that our camera is on).
     if (broadcaster && !snap.sharers.some((s) => s.id === r.peer.id)) announceShare();
+    if (camera && !snap.cameras.some((c) => c.id === r.peer.id)) announceCamera();
     renderRoom();
   });
   const lost = () => {
@@ -1052,6 +1065,7 @@ function peerError(r, err) {
   if (err.type === 'peer-unavailable') {
     const target = String(err.message).split(' ').pop(); // "Could not connect to peer <id>"
     if (target === Telao.peerIdFor(r.code)) return retryOrEnd(r);
+    if (r.cams.has(target)) return cameraDied(r, target);
     if (target === r.watching?.peerId) {
       r.dead.add(target);
       stopWatching(r);
@@ -1071,6 +1085,133 @@ function announceShare() {
   } catch {
     // the room host is changing; the next room list makes us announce again
   }
+}
+
+// ---------- cameras (v0.7) ----------
+// Ours runs its own Broadcaster on telao-<code>-cam-<random>, video only. Never remembered as on:
+// every room starts with it off. Everyone else's camera is watched on its own connection, apart from the screen.
+const CAMERA_FULL = 'Limite de 6 câmeras na sala';
+let camera = null; // our camera's Broadcaster
+let cameraBusy = false;
+const setCameraError = (text) => ($('camera-error').textContent = text);
+function cameraError(err) {
+  console.warn('camera failed', err);
+  if (err.type) return err.message; // from openPeer(): already a friendly message
+  if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') return 'Nenhuma câmera encontrada. Conecte uma câmera e tente de novo.';
+  if (err.name === 'NotAllowedError') return 'O Windows não liberou a câmera. Libere em Configurações > Privacidade e segurança > Câmera e tente de novo.';
+  if (err.name === 'NotReadableError' || err.name === 'AbortError') return 'A câmera está em uso por outro programa. Feche esse programa e tente de novo.';
+  return 'Não consegui ligar a câmera. Tente de novo.';
+}
+async function openCamera() {
+  const { width, height, fps } = Telao.CAMERA;
+  const id = $('camera-device').value;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false, // the voice stays on Discord
+    video: { ...(id && { deviceId: { exact: id } }), width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: fps, max: fps } },
+  });
+  for (const t of stream.getVideoTracks()) t.contentHint = 'motion'; // a face moves: keep the frame rate, not the detail
+  return stream;
+}
+async function startCamera() {
+  const r = room;
+  if (!r?.last || camera || cameraBusy) return;
+  if (r.last.cameras.filter((c) => c.id !== r.peer.id).length >= Telao.MAX_CAMERAS) return toast(CAMERA_FULL);
+  cameraBusy = true;
+  setCameraError('');
+  renderRoom();
+  let stream;
+  let peer;
+  try {
+    stream = await openCamera();
+    peer = await openPeer(Telao.cameraPeerId(r.code, Telao.createRoomCode()));
+    if (room !== r || camera) throw Object.assign(new Error('left'), { gone: true });
+    keepRegistered(peer);
+    camera = new Telao.Broadcaster(peer, stream, { onCall: (call) => tuneSender(call, Telao.CAMERA) });
+    peer.on('error', (err) => console.warn('camera peer error', err));
+    announceCamera();
+  } catch (err) {
+    stream?.getTracks().forEach((t) => t.stop());
+    peer?.destroy();
+    if (!err.gone) setCameraError(cameraError(err));
+  } finally {
+    cameraBusy = false;
+    renderRoom();
+  }
+}
+function stopCamera() {
+  if (!camera) return;
+  camera.stop(); // stops the camera's tracks and drops every viewer
+  camera = null;
+  announceCamera();
+  renderRoom();
+}
+function announceCamera() {
+  const conn = room?.conn;
+  if (!conn?.open) return;
+  try {
+    conn.send(camera ? { type: 'camera', peerId: camera.peer.id } : { type: 'camera-off' });
+  } catch {
+    // the room host is changing; the next room list makes us announce again
+  }
+}
+// Another camera from the list. A camera that drops is not dialed again until a newer list still has it (like r.dead).
+function watchCamera(r, peerId) {
+  const conn = r.peer.connect(peerId, { metadata: { name: r.name } });
+  r.cams.set(peerId, { conn, call: null, stream: null });
+  conn.on('close', () => r.cams.get(peerId)?.conn === conn && cameraDied(r, peerId));
+}
+function closeCamera(r, peerId) {
+  const cam = r.cams.get(peerId);
+  r.cams.delete(peerId); // first, so the close below is not taken for a dead camera
+  cam?.call?.close();
+  cam?.conn.close();
+}
+function cameraDied(r, peerId) {
+  r.camDead.add(peerId);
+  closeCamera(r, peerId);
+  if (room === r) renderRoom();
+}
+function syncCameras(r) {
+  if (!r?.peer || !r.last) return;
+  const listed = new Set(r.last.cameras.filter((c) => c.id !== r.peer.id).map((c) => c.peerId));
+  // During a host change cameras come back one by one as their owners re-announce: keep them meanwhile.
+  if (Date.now() > r.settleUntil) for (const peerId of [...r.cams.keys()]) if (!listed.has(peerId)) closeCamera(r, peerId);
+  for (const peerId of listed) if (!r.cams.has(peerId) && !r.camDead.has(peerId)) watchCamera(r, peerId);
+}
+// One tile per camera; tiles are kept (not rebuilt) so their videos keep playing.
+function renderCameras(r, screenOn) {
+  const items = camera ? [{ key: 'me', name: 'Você', stream: camera.stream, me: true }] : [];
+  for (const c of r?.last?.cameras ?? []) {
+    const cam = c.id !== r.peer?.id && r.cams.get(c.peerId);
+    if (cam) items.push({ key: c.peerId, name: c.name, stream: cam.stream });
+  }
+  const box = $('cameras');
+  const keys = new Set(items.map((i) => i.key));
+  for (const fig of [...box.children]) if (!keys.has(fig.dataset.key)) fig.remove();
+  for (const { key, name, stream, me } of items) {
+    let fig = [...box.children].find((f) => f.dataset.key === key);
+    if (!fig) {
+      fig = document.createElement('figure');
+      fig.dataset.key = key;
+      const video = Object.assign(document.createElement('video'), { autoplay: true, playsInline: true, muted: true });
+      fig.append(video, document.createElement('figcaption'));
+      box.append(fig);
+    }
+    fig.classList.toggle('me', Boolean(me)); // ours is mirrored and comes straight from the camera, not the network
+    fig.querySelector('figcaption').textContent = name; // text only: names come from other machines
+    const video = fig.querySelector('video');
+    if (video.srcObject !== stream) video.srcObject = stream;
+  }
+  box.hidden = !items.length;
+  box.classList.toggle('strip', screenOn);
+  const on = Boolean(camera);
+  $('camera-toggle').setAttribute('aria-pressed', String(on));
+  $('camera-toggle').title = on ? 'Câmera ligada: desligar ou trocar' : 'Câmera desligada: ligar ou escolher qual';
+  setIcon($('camera-toggle'), on ? 'i-video' : 'i-video-off');
+  setIcon($('camera-switch'), on ? 'i-video-off' : 'i-video');
+  setLabel($('camera-switch'), cameraBusy ? 'Ligando…' : on ? 'Desligar câmera' : 'Ligar câmera');
+  $('camera-switch').disabled = cameraBusy || !r?.last;
+  return items.length > 0 && !screenOn; // the grid covers the stage
 }
 
 function watchSharer(r, peerId) {
@@ -1136,6 +1277,18 @@ function startLinkStats(r, call) {
 }
 
 function answerCall(r, call) {
+  const cam = room === r && r.cams.get(call.peer);
+  if (cam) {
+    cam.call = call;
+    call.answer(undefined, { sdpTransform: Telao.tuneSdp }); // receive-only
+    Telao.watchConnection(call.peerConnection, () => r.cams.get(call.peer)?.call === call && cameraDied(r, call.peer), 5000);
+    call.on('stream', (stream) => {
+      if (r.cams.get(call.peer)?.call !== call) return;
+      cam.stream = stream;
+      renderRoom();
+    });
+    return;
+  }
   // Only the screen we chose may call us (an old 0.5 broadcast on the room id would, too).
   if (room !== r || call.peer !== r.watching?.peerId) return call.close();
   r.watching.call = call;
@@ -1221,11 +1374,13 @@ function renderRoom() {
   $('self').classList.toggle('pip', Boolean(watched)); // watching a friend too: our screen shrinks to a corner
 
   const playing = Boolean($('remote').srcObject);
-  $('stage-empty').hidden = playing || !r || (mine && !watched);
+  syncCameras(r);
+  const grid = renderCameras(r, playing || Boolean(watched) || mine);
+  $('stage-empty').hidden = playing || !r || (mine && !watched) || grid;
   // Alone in the room, nobody sharing: the stage helps the room host invite people.
   const alone = Boolean(snap) && !watched && sharers.length === 0 && snap.members.length <= 1;
   $('stage-invite').hidden = !alone;
-  if (alone) $('share-start').hidden = true; // the invite carries its own "Compartilhar minha tela": one orange button
+  if (alone && !grid) $('share-start').hidden = true; // the invite carries its own "Compartilhar minha tela": one orange button
   $('stage-empty-text').hidden = alone || (Boolean(r) && !snap); // still connecting: the status line says so
   $('stage-wait').hidden = !(r && !snap && r.slow);
   $('stage-wait-text').textContent = r?.create ? 'Criando a sala…' : 'Procurando a sala…';
@@ -1294,6 +1449,9 @@ function endRoom(message = '', rejoin = false) {
   homeBusy(null);
   disarmLeave();
   if (broadcaster) stopBroadcast(); // while room is set, so the unshare still goes out
+  stopCamera();
+  setCameraError('');
+  for (const peerId of [...r.cams.keys()]) closeCamera(r, peerId);
   room = null;
   setLiveError('');
   stopWatching(r);
@@ -1438,6 +1596,26 @@ $('mic').addEventListener('change', () => {
   syncOptionsSummary();
 });
 $('output-scope').addEventListener('change', () => pref.set('outputScope', $('output-scope').value));
+$('camera-switch').addEventListener('click', () => (camera ? stopCamera() : startCamera()));
+// The chosen camera is remembered (like the microphone); being on is not. Switching while on keeps every viewer.
+$('camera-device').addEventListener('change', async () => {
+  pref.set('camera', $('camera-device').value);
+  const b = camera;
+  if (!b || cameraBusy) return;
+  cameraBusy = true;
+  renderRoom();
+  try {
+    const stream = await openCamera();
+    if (camera !== b) stream.getTracks().forEach((t) => t.stop());
+    else await b.replaceStream(stream);
+    setCameraError('');
+  } catch (err) {
+    setCameraError(cameraError(err));
+  } finally {
+    cameraBusy = false;
+    renderRoom();
+  }
+});
 $('room-ended-back').addEventListener('click', leaveRoom);
 $('room-ended-retry').addEventListener('click', () => {
   leaveRoom();
@@ -1451,6 +1629,7 @@ $('join-cancel').addEventListener('click', () => {
   $(create ? 'create-room' : 'code').focus();
 });
 popover($('sound-toggle'), $('sound-pop'), () => $('volume'));
+popover($('camera-toggle'), $('camera-pop'), () => $('camera-switch'));
 const perfPop = popover($('perf-toggle'), $('perf-pop'), () => $('perf-pop'));
 popover($('invite-open'), $('invite-pop'), () => $('invite-pop-copy'));
 // The shortcut sheet: "?" or the "Atalhos" item of the on-air popover; Esc, "?" or a click outside close it.

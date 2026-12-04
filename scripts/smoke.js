@@ -5,6 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
+// Smoke only (never in src/main.js): a fake camera. Electron grants the permission itself (no handler in main.js).
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+// Not use-fake-ui-for-media-stream: it makes Chromium skip Electron's display-media handler, so the picked window is ignored.
+
 // Throwaway profile: the smoke sets nickname/quality prefs and must not touch the real app's.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'telao-smoke-')));
 require('../src/main');
@@ -364,7 +368,7 @@ app.whenReady().then(async () => {
     })()`);
     await until(host, 'window.smokeRefusal && window.smokeRefusal.length > 0', 15000);
     const refusal = await js(host, 'JSON.stringify(window.smokeRefusal[0])');
-    if (refusal !== JSON.stringify({ type: 'refused', protocol: 1 })) throw new Error('refusal wrong: ' + refusal);
+    if (refusal !== JSON.stringify({ type: 'refused', protocol: 2 })) throw new Error('refusal wrong: ' + refusal);
     const refusedState = await js(host, "[...room.host.members.keys()].includes(window.smokeFake.id) + '|' + document.getElementById('toast').textContent");
     if (refusedState !== 'false|Intruso tentou entrar com outra versão do Telão.') throw new Error('refused peer handling wrong: ' + refusedState);
     await js(host, 'window.smokeFake.destroy()');
@@ -425,6 +429,26 @@ app.whenReady().then(async () => {
       for (const [name, win] of [['beto', beto], ['caio', caio]]) fs.writeFileSync(path.join(process.env.SMOKE_SHOT, `room-${name}.png`), (await win.webContents.capturePage()).toPNG());
     }
 
+    // ---- cameras: Caio turns hers on; Beto and Host get it on its own connection, apart from the screen they watch ----
+    if (await js(caio, "document.getElementById('camera-toggle').getAttribute('aria-pressed') !== 'false' || Boolean(camera)")) throw new Error('the camera must start off in a room');
+    await js(caio, "document.getElementById('camera-toggle').click(); document.getElementById('camera-switch').click()");
+    const mine = "(() => { const v = document.querySelector('#cameras figure.me video'); return Boolean(camera) && v?.srcObject === camera.stream && getComputedStyle(v).transform !== 'none' && camera.stream.getAudioTracks().length === 0 && document.getElementById('camera-toggle').getAttribute('aria-pressed') === 'true'; })()";
+    await until(caio, mine, 15000).catch(async (err) => {
+      console.error('caio camera:', await js(caio, "document.getElementById('camera-error').textContent + ' | ' + Boolean(camera)"));
+      throw err;
+    });
+    const camWidth = "(async () => { const c = [...room.cams.values()][0]; let w = 0; (await c?.call?.peerConnection?.getStats())?.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'video') w = x.frameWidth || 0; }); return w; })()";
+    for (const [name, win] of [['Beto', beto], ['Host', host]]) {
+      await until(win, "room.cams.size === 1 && document.querySelector('#cameras figcaption')?.textContent === 'Caio' && document.getElementById('cameras').classList.contains('strip')", 15000);
+      const w = await until(win, camWidth, 20000).catch(async (err) => {
+        console.error(name, 'camera:', await js(win, "JSON.stringify([...room.cams.values()].map((c) => ({ call: Boolean(c.call), stream: Boolean(c.stream) })))"));
+        throw err;
+      });
+      console.log(`camera: ${name} receives Caio's camera at frameWidth ${w}`);
+    }
+    if (!(await js(beto, "document.getElementById('watch-status').textContent === 'Assistindo Caio' && room.watching?.peerId !== [...room.cams.keys()][0]"))) throw new Error('the camera took over the screen connection');
+    await js(caio, "window.smokeCamTracks = camera.stream.getTracks()");
+
     const betoFrames = () => js(beto, "document.getElementById('remote').getVideoPlaybackQuality().totalVideoFrames");
     const fBefore = await betoFrames();
     await clickTwice(host, '#leave');
@@ -443,7 +467,13 @@ app.whenReady().then(async () => {
     await until(caio, "!room.watching && !document.getElementById('self').hidden && !document.getElementById('self').classList.contains('pip')", 15000);
     for (let i = 0; i < 6; i++, await wait(500)) if (await js(caio, 'Boolean(room.watching)')) throw new Error("Caio keeps reconnecting to the departed host's screen");
     console.log('room host left: Beto took over, Caio still sharing, Beto kept watching, Caio dropped the old screen');
+    await until(beto, "room.last.cameras.length === 1 && room.last.cameras[0].name === 'Caio' && room.cams.size === 1", 15000);
+    await until(beto, camWidth, 10000);
+    console.log("camera: Caio's camera survived the host change (re-announced to Beto)");
     await clickTwice(caio, '#leave');
+    if (!(await js(caio, "!camera && window.smokeCamTracks.every((t) => t.readyState === 'ended')"))) throw new Error('leaving the room left the camera on');
+    await until(beto, "room.cams.size === 0 && document.getElementById('cameras').hidden", 15000);
+    console.log("camera: leaving stopped Caio's camera and Beto dropped it");
     await until(beto, "document.querySelectorAll('#audience-panel li').length === 1 && !document.getElementById('stage-empty').hidden", 15000).catch(async (err) => { console.error('beto at end:', await state(beto), await js(beto, "JSON.stringify({ sharers: room?.last?.sharers.length, watching: Boolean(room?.watching), src: Boolean(document.getElementById('remote').srcObject), settle: room?.settleUntil - Date.now() })")); throw err; });
     await js(beto, "document.getElementById('leave').click()");
     console.log('last members left; room closed');
